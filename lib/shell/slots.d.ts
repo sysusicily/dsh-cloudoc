@@ -22,6 +22,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
             kind: 'list';
             scope: 'session';
         };
+        'conversation.user.text.node': {
+            kind: 'keyed';
+            scope: 'session';
+            inline: true;
+        };
     }
 }
 export {};

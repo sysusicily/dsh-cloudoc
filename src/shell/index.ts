@@ -11,6 +11,15 @@ import type { CloudocNode, CloudocProviderId } from '../shared/protocol.js'
 import { CloudocComposerBar, detectAtTrigger, detectHashTrigger } from './CloudocComposerBar.js'
 import { CloudocMentionPopover } from './CloudocMentionPopover.js'
 import { CloudocNativeOverlay, formatInlineCloudocRef, replaceHashTokenInEditor } from './CloudocNativeOverlay.js'
+import {
+  CLOUDOC_USER_TEXT_NODE_ID,
+  CloudocReference,
+  cloudocReferenceRule,
+  ensureCloudocRefStyles,
+  getCloudocRefUrl,
+  rememberCloudocRefUrl,
+  type CloudocUserTextRule,
+} from './CloudocReference.js'
 import { CloudocSettingsPage, type GuidedSetupLaunchResult } from './CloudocSettingsPage.js'
 import { createTranslator, type Translator } from './i18n.js'
 import { CloudocIcon } from './Icon.js'
@@ -23,17 +32,6 @@ export const PANEL_ID = 'dsh-cloudoc'
 export const CLOUDOC_REFERENCE_SOURCE = 'cloudoc'
 
 export const inject = ['slots', 'locale', 'remote'] as const
-
-const cloudocUrlByRef = new Map<string, string>()
-
-function rememberCloudocRefUrl(ref: string, url?: string): void {
-  if (!url) return
-  cloudocUrlByRef.set(ref, url)
-  if (cloudocUrlByRef.size > 500) {
-    const oldest = cloudocUrlByRef.keys().next().value
-    if (oldest !== undefined) cloudocUrlByRef.delete(oldest)
-  }
-}
 
 async function unwrap<T>(pending: Promise<RemoteResult<T>>): Promise<T> {
   const result = await pending
@@ -141,6 +139,12 @@ interface InputTriggersLike {
       serialize(ref: string, signal?: AbortSignal): Promise<string>
     }
   }): () => void
+}
+
+interface UiConversationLike {
+  userText?: {
+    register?(rule: CloudocUserTextRule): () => void
+  }
 }
 
 interface UiWorkspaceLike {
@@ -259,6 +263,9 @@ export function insertNativeCloudocReference(
   node: CloudocNode,
   query: string,
 ): boolean {
+  const ref = formatInlineCloudocRef(node).trim()
+  rememberCloudocRefUrl(ref, node.url)
+
   if (!sessionId) return false
   // Only insert a ReferenceChip when `inputTriggers` is mounted so send-time serialization succeeds
   if (!getOptionalService<InputTriggersLike>(ctx, 'inputTriggers')) return false
@@ -270,9 +277,6 @@ export function insertNativeCloudocReference(
 
   const input = conversation.input.for(actx)
   if (!input) return false
-
-  const ref = formatInlineCloudocRef(node).trim()
-  rememberCloudocRefUrl(ref, node.url)
 
   const refInsert: ReferenceInsertLike = {
     source: CLOUDOC_REFERENCE_SOURCE,
@@ -467,7 +471,7 @@ export async function apply(ctx: Context): Promise<void> {
           candidates: async () => [],
           onPick: () => undefined,
           openReference(_session, { ref }) {
-            const url = cloudocUrlByRef.get(ref)
+            const url = getCloudocRefUrl(ref)
             if (!url || typeof window === 'undefined') return false
             window.open(url, '_blank', 'noopener,noreferrer')
             return true
@@ -478,6 +482,29 @@ export async function apply(ctx: Context): Promise<void> {
           },
         }),
       'dsh-cloudoc: reference codec',
+    )
+  })
+
+  // Highlight `#云文档[title](provider:id)` inside sent user message bubbles & queue previews
+  // with a distinct teal color so cloud doc citations stand apart from DSH's default blue chips.
+  ctx.inject(['uiConversation', 'slots'] as unknown as ['slots'], (convCtx) => {
+    const userText = getOptionalService<UiConversationLike>(convCtx, 'uiConversation')?.userText
+    const registerRule = userText?.register
+    if (!userText || typeof registerRule !== 'function') return
+    ensureCloudocRefStyles()
+    convCtx.effect(
+      () => registerRule.call(userText, cloudocReferenceRule),
+      'dsh-cloudoc: user text reference rule',
+    )
+    convCtx.slots.inject('conversation.user.text.node', () =>
+      convCtx.slots.register(
+        {
+          name: 'conversation.user.text.node',
+          key: CLOUDOC_USER_TEXT_NODE_ID,
+          priority: 100,
+        } as unknown as Parameters<typeof convCtx.slots.register>[0],
+        CloudocReference,
+      ),
     )
   })
 
@@ -554,10 +581,13 @@ export async function apply(ctx: Context): Promise<void> {
 
 export {
   buildGuidedSetupPrompt,
+  CLOUDOC_USER_TEXT_NODE_ID,
   CloudocComposerBar,
   CloudocIcon,
   CloudocMentionPopover,
   CloudocNativeOverlay,
+  CloudocReference,
+  cloudocReferenceRule,
   cloudocRemote,
   CloudocSettingsPage,
   createTranslator,

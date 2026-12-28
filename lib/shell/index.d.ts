@@ -6,6 +6,7 @@ import type { CloudocNode, CloudocProviderId } from '../shared/protocol.js';
 import { CloudocComposerBar, detectAtTrigger, detectHashTrigger } from './CloudocComposerBar.js';
 import { CloudocMentionPopover } from './CloudocMentionPopover.js';
 import { CloudocNativeOverlay, formatInlineCloudocRef, replaceHashTokenInEditor } from './CloudocNativeOverlay.js';
+import { CLOUDOC_USER_TEXT_NODE_ID, CloudocReference, cloudocReferenceRule } from './CloudocReference.js';
 import { CloudocSettingsPage, type GuidedSetupLaunchResult } from './CloudocSettingsPage.js';
 import { createTranslator, type Translator } from './i18n.js';
 import { CloudocIcon } from './Icon.js';
@@ -39,6 +40,6 @@ export declare function findHashTokenSpanInDraft(draft: string, query: string, c
 export declare function insertNativeCloudocReference(ctx: Context, sessionId: string | undefined, node: CloudocNode, query: string): boolean;
 export declare function startGuidedSetupChat(ctx: Context, provider: CloudocProviderId, statusLabel?: string): Promise<GuidedSetupLaunchResult>;
 export declare function apply(ctx: Context): Promise<void>;
-export { buildGuidedSetupPrompt, CloudocComposerBar, CloudocIcon, CloudocMentionPopover, CloudocNativeOverlay, cloudocRemote, CloudocSettingsPage, createTranslator, detectAtTrigger, detectHashTrigger, formatInlineCloudocRef, replaceHashTokenInEditor, };
+export { buildGuidedSetupPrompt, CLOUDOC_USER_TEXT_NODE_ID, CloudocComposerBar, CloudocIcon, CloudocMentionPopover, CloudocNativeOverlay, CloudocReference, cloudocReferenceRule, cloudocRemote, CloudocSettingsPage, createTranslator, detectAtTrigger, detectHashTrigger, formatInlineCloudocRef, replaceHashTokenInEditor, };
 export type { CloudocApi, GuidedSetupLaunchResult, Translator };
 //# sourceMappingURL=index.d.ts.map
