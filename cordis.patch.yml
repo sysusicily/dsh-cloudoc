@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-cloudoc
+      name: '@sysusicily/dsh-cloudoc'

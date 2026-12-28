@@ -1,0 +1,94 @@
+{
+  "name": "@sysusicily/dsh-cloudoc",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness standalone plugin for referencing personal cloud documents (Tencent Docs, WPS KDocs, Feishu Docs) via # mention panel and on-demand reading.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sysusicily/dsh-cloudoc.git"
+  },
+  "type": "module",
+  "icon": "./icon.svg",
+  "main": "./lib/host/index.js",
+  "types": "./lib/host/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/host/index.d.ts",
+      "default": "./lib/host/index.js"
+    },
+    "./client": {
+      "types": "./lib/shell/index.d.ts",
+      "default": "./lib/client/index.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "icon.svg",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "lib/**/*.js",
+    "lib/**/*.js.map",
+    "lib/**/*.d.ts",
+    "lib/**/*.d.ts.map"
+  ],
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=10",
+    "dsh": ">=0.2.2-rc.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-api-gateway"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev:web": "bash scripts/dev-web.sh",
+    "start:web": "bash scripts/dev-web.sh",
+    "clean": "rm -rf lib tsconfig.tsbuildinfo",
+    "prepack": "npm run build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "publish:dsh-market": "bash scripts/publish-dsh-market.sh",
+    "publish:dsh-market:dry": "bash scripts/publish-dsh-market.sh --dry-run"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-api-gateway": "*",
+    "@deepseek-ai/dsh-client-locale": "*",
+    "@deepseek-ai/dsh-client-ui-renderer": "*",
+    "@deepseek-ai/dsh-client-ui-slots": "*",
+    "@deepseek-ai/dsh-typert-protocol": "*",
+    "react": ">=18.2.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.2.0-alpha.3",
+    "@deepseek-ai/dsh-api-gateway": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-client-locale": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-client-ui-slots": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.3-alpha.4",
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^22.15.0",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "happy-dom": "^20.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tsdown": "0.22.2",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}
