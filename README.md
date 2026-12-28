@@ -1,173 +1,184 @@
-# dsh-cloudoc
+<div align="center">
+  <img src="./icon.svg" alt="dsh-cloudoc Logo" width="72" height="72" />
+  <h1>My Cloud Docs (<code>dsh-cloudoc</code>)</h1>
+  <p><strong>Type <code>#</code> in DeepSeek Harness to browse, cite, and read your personal Tencent Docs, WPS KDocs, and Feishu Docs on demand — with zero business license required.</strong></p>
 
-**简体中文** | [English](./README.en.md)
+  <p>
+    <a href="#-quick-start"><strong>Quick Start</strong></a> ·
+    <a href="./README_CN.md">简体中文</a> ·
+    <a href="https://github.com/sysusicily/dsh-cloudoc/issues">Report Bug</a> ·
+    <a href="https://github.com/sysusicily/dsh-cloudoc/discussions">Discussions</a>
+  </p>
 
-> License: [Apache-2.0](./LICENSE) · Node.js `>= 20` · pnpm `>= 10` · `deepseek-harness >= 0.2.2-rc.5`
+  <p>
+    <a href="https://github.com/sysusicily/dsh-cloudoc/stargazers"><img src="https://img.shields.io/github/stars/sysusicily/dsh-cloudoc?style=flat-square" alt="Stars" /></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-11654f?style=flat-square" alt="License: Apache-2.0" /></a>
+    <a href="https://github.com/sysusicily/dsh-cloudoc/releases"><img src="https://img.shields.io/badge/version-0.1.0-0f8a6c?style=flat-square" alt="Version 0.1.0" /></a>
+    <img src="https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.5-3b5bdb?style=flat-square" alt="DSH >= 0.2.2-rc.5" />
+    <img src="https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 20" />
+  </p>
+</div>
 
-`dsh-cloudoc`（`@sysusicily/dsh-cloudoc`）是一个独立的 **deepseek-harness (`dsh`)** 插件。在 DSH 原生对话输入框中输入 `#` 即可唤起三栏「我的云文档」面板，浏览或搜索 **腾讯文档**、**WPS 金山文档** 与 **飞书文档** 的目录与文件。选中后会插入与 `@file` 相同的原生引用 Chip，点击可打开原文；Agent 再通过 `read_cloudoc` 按需读取正文。`#` 触发与 DSH 内置 `@` 文件/会话引用分开工作。
+<div align="center">
+  <img src="./assets/screenshots/en/01-mention-picker.png" alt="My Cloud Docs — Native # Picker in DSH Composer" width="100%" />
+</div>
 
 ---
 
-## 核心特性
+## ✨ Why dsh-cloudoc?
 
-- **免营业执照接入三大平台**：腾讯文档、WPS 使用官方个人 MCP / CLI；飞书使用免费「企业/团队」身份下的自建应用 + 官方 `lark-cli`。
-- **原生输入框 `#` 唤起三栏面板**：
-  - **左栏快捷视图**：我的文档 / 最近访问 / 星标收藏 / 与我共享
-  - **中栏浏览与搜索**：平台筛选 Tab、文件类型胶囊、目录面包屑钻取、关键词高亮、300ms 防抖与 `requestSeq` 竞态丢弃、中文输入法 `isComposing` 护栏
-  - **右栏元数据预览**：类型、路径、更新时间、ID、`引用到当前对话` / `进入此文件夹` / `打开原云文档`
-  - **响应式与无障碍**：`< 680px` 窄屏自动折叠辅助栏；完整 ARIA `combobox` / `listbox` / `aria-live` 语义与键盘导航（`↑`/`↓`/`Enter`/`←`/`Esc`）
-- **原生引用 Chip**：选中文档会替换 `#关键词`，插入 DSH 原生 `ReferenceChip`（与 `+` / `@file` 同类），按 `provider:id` 去重，单条最多 8 篇；点击 Chip 打开原云文档。
-- **插件内置「我的云文档」配置页**：侧边栏打开后可见 `X / 3` 接入进度，每个平台均可选「AI 引导」或「手动配置」。支持一键安装 CLI、弹出系统浏览器登录、试拉目录、升级 CLI / 刷新 MCP，以及 24 小时静默版本检测。
-- **轻量引用 + 按需读取**：发送时通过 `agent/pre-step` 注入轻量引用块；Agent 仅在需要正文时调用 `read_cloudoc`。默认返回完整内容，也可传入 `offset` / `maxChars` 分段读取。
-- **限流退避与本地缓存**：按目录懒加载 + 可配 TTL 缓存 + HTTP 429 指数退避 + `stale-while-error` 兜底横幅与重试。
+Exporting cloud documents to Markdown or pasting walls of text into chat wastes tokens and breaks every time the doc updates. **`dsh-cloudoc`** solves this by:
 
----
+- ⚡ **Native `#` Three-Column Picker**: Type `#` right inside the DeepSeek Harness composer (alongside built-in `@` mentions) to filter, search with 300ms debounce + CJK IME guard, preview metadata, and insert clickable native `ReferenceChip` tags (up to 8 per message).
+- 🪪 **No Business License Needed**: Connects personal **Tencent Docs** (official HTTP MCP), **WPS KDocs** (official `kdocs-cli` + OS Keychain), and **Feishu Docs** (free personal-team self-built app + official `lark-cli`), with built-in **AI Guided Setup**.
+- 💰 **Zero Token Waste (On-Demand Reading)**: `agent/pre-step` injects lightweight citation metadata only; the Agent calls `read_cloudoc` (full or `offset`/`maxChars` segmented reads) only when it needs the body.
+- 🛡️ **Local-First & Quota Resilient**: Direct official bridges with `0600` credential storage, `execFile(..., { shell: false })`, lazy folder caching, HTTP 429 exponential backoff, `stale-while-error` recovery, and persistent monthly Feishu quota tracking.
 
-## 快速安装
-
-### 从 GitHub 直装到 `deepseek-harness`
-
-```bash
-dsh plugin --profile web add https://github.com/sysusicily/dsh-cloudoc
+```mermaid
+flowchart LR
+    C["Type # in DSH Composer<br/>(Independent of built-in @ mentions)"] --> P["3-Column Cloud Picker<br/>Quick Views · Search & Breadcrumbs · Preview"]
+    P --> CH["Native ReferenceChip<br/>Click to open original · Up to 8/msg"]
+    CH --> H["agent/pre-step Hook<br/>Lightweight citation metadata only"]
+    H --> T["read_cloudoc (On-Demand)<br/>Full or segmented (offset / maxChars)"]
+    T --> D1["Tencent Docs (HTTP MCP)"]
+    T --> D2["WPS KDocs (kdocs-cli)"]
+    T --> D3["Feishu Docs (Team App + lark-cli)"]
 ```
 
-### 从本地源码目录安装（本地开发）
+---
 
+## 📸 Screenshots
+
+<div align="center">
+  <img src="./assets/screenshots/en/02-settings-page.png" alt="My Cloud Docs — 3/3 Platforms Connected Settings Page" width="100%" />
+  <p><sub><strong>My Cloud Docs Settings (3 / 3 Connected)</strong> — AI Guided or manual setup for Tencent Docs, WPS KDocs &amp; Feishu Docs, with masked tokens, live directory test, CLI/MCP version checks &amp; monthly quota tracking</sub></p>
+</div>
+
+---
+
+## 📊 Comparison
+
+| Capability | `dsh-cloudoc` | Manual Export / Copy-Paste | Enterprise Connectors | Full-Sync RAG Pipelines |
+| :--- | :---: | :---: | :---: | :---: |
+| **Works Without a Business License** | ✅ All 3 platforms | ✅ | ❌ Often needs org admin | ⚠️ Complex OAuth |
+| **Native `#` Picker + Clickable Chip** | ✅ 3-column UI + keyboard nav | ❌ Window switching | ❌ URL-only commands | ❌ Blind top-k retrieval |
+| **Zero Token Waste (On-Demand Read)** | ✅ Metadata first, body on demand | ❌ Pastes entire doc | ⚠️ Often dumps full page | ⚠️ Chunking breaks tables |
+| **Built-In AI Guided Setup** | ✅ Agent installs CLI & opens login | — | ❌ Long admin docs | ❌ Vector DB + cron sync |
+| **100% Local Direct Bridges** | ✅ Official MCP/CLI + OS Keychain | ✅ | ❌ Cloud relay server | ❌ External vector DB |
+| **429 Backoff & Free-Tier Quota Guard** | ✅ Lazy cache + stale fallback | — | ⚠️ Basic | ⚠️ Heavy crawl usage |
+
+---
+
+## 🚀 Quick Start
+
+> **New to DeepSeek Harness?** Launch a zero-install Web workbench first with `npx @deepseek-ai/dsh web` (Node.js ≥ 20). Always install via `dsh plugin add` (or DSH UI **Plugins → Add Plugin**).
+
+### Option 1: Direct GitHub Install (Recommended — prebuilt `lib/` included)
 ```bash
+# 1. Install into DeepSeek Harness (no local compile needed)
+dsh plugin --profile web add github:sysusicily/dsh-cloudoc
+
+# 2. Launch DSH Web (or restart DSH Desktop)
+dsh web
+
+# 3. Open "My Cloud Docs" in the left sidebar → run "AI Guided Setup", then type # in any chat!
+```
+
+### Option 2: Zero-CLI Install via DSH UI
+1. Open **Plugins → Add Plugin** in the DSH left sidebar.
+2. Paste `https://github.com/sysusicily/dsh-cloudoc` and click **Install**.
+3. Open **My Cloud Docs** in the sidebar to connect Tencent Docs, WPS KDocs, or Feishu Docs in 1 click.
+
+### Option 3: From Source (Local Development)
+```bash
+git clone https://github.com/sysusicily/dsh-cloudoc.git
+cd dsh-cloudoc
 pnpm install && pnpm build
-dsh plugin --profile web add /path/to/dsh-cloudoc
+dsh plugin --profile web add "$(pwd)"
 ```
 
-安装完成后重启 `dsh`，在左侧边栏点击「我的云文档」即可进入配置页。
-
 ---
 
-## 三平台接入
+## 🔗 3-Platform Setup
 
-所有配置步骤均已内置在插件「我的云文档」管理页中，也支持环境变量覆盖。每个平台都可走「AI 一键引导配置」（Agent 调用 `configure_cloudoc` 并弹出系统浏览器），或按下面步骤手动完成。
+Every platform supports **AI Guided Setup** (the Agent invokes `configure_cloudoc` and opens your browser) or manual setup in the **My Cloud Docs** sidebar page:
 
-| 平台 | 官方方案 | 免营业执照 | 接入方式 | 环境变量（可选） |
+| Platform | Official Bridge | No Business License | Setup Overview | Optional Env Overrides |
 | :--- | :--- | :---: | :--- | :--- |
-| **腾讯文档** | 官方远程 HTTP MCP（`https://docs.qq.com/openapi/mcp`） | ✅ | 打开 [官方 MCP 授权页](https://docs.qq.com/open/auth/mcp.html) 用个人 QQ/微信生成 Token，填入管理页保存（Header 使用原始 Token，无需加 `Bearer`） | `DSH_CLOUDOC_QQDOCS_TOKEN` 或 `TENCENT_DOCS_TOKEN` |
-| **WPS 金山文档** | 官方 `kdocs-cli`（系统钥匙串 Keychain） | ✅ | 安装 `kdocs-cli` 后在管理页点击「浏览器登录 WPS」完成授权 | —（自动复用系统钥匙串） |
-| **飞书文档** | 免费团队自建应用 + 官方 `lark-cli`（`user_access_token`） | ✅ | 先切换到免费「企业/团队」身份（纯个人版会被策略拦截），在 [飞书开放平台](https://open.feishu.cn/app) 建自建应用，配回调 `http://localhost:3000/callback`，开通 `drive:drive:readonly`（可选 `wiki:wiki:readonly`、`search:docs:read`）并发布；管理页填 `App ID / Secret` 后点「浏览器登录飞书」，仅申请最小只读权限 | `DSH_CLOUDOC_FEISHU_APP_ID`、`DSH_CLOUDOC_FEISHU_APP_SECRET` |
+| **Tencent Docs (腾讯文档)** | Remote Streamable HTTP MCP (`https://docs.qq.com/openapi/mcp`) | ✅ | Generate a personal token at [docs.qq.com/open/auth/mcp.html](https://docs.qq.com/open/auth/mcp.html) with QQ/WeChat and paste it in Settings (raw token in `Authorization`, no `Bearer` prefix) | `DSH_CLOUDOC_QQDOCS_TOKEN`, `TENCENT_DOCS_TOKEN` |
+| **WPS KDocs (金山文档)** | Official `kdocs-cli` (OS Keychain) | ✅ | One-click install `kdocs-cli` in Settings → click **Browser Login WPS** | — (reuses OS Keychain) |
+| **Feishu Docs (飞书文档)** | Free Team Self-Built App + Official `lark-cli` (`user_access_token`) | ✅ | Switch to a free **team** identity (pure personal accounts are blocked by policy), create a self-built app at [open.feishu.cn/app](https://open.feishu.cn/app) with redirect `http://localhost:3000/callback`, grant `drive:drive:readonly` (optional `wiki:wiki:readonly`, `search:docs:read`), publish, save `App ID / Secret`, and click **Browser Login Feishu** | `DSH_CLOUDOC_FEISHU_APP_ID`, `DSH_CLOUDOC_FEISHU_APP_SECRET` |
 
 ---
 
-## 项目架构
+## 🔒 Privacy, Security & Architecture
+
+- **Zero Hardcoded Secrets**: Credentials live locally at `~/.dsh/plugins/dsh-cloudoc/dsh-cloudoc.json` (or `<profileDir>/dsh-cloudoc/dsh-cloudoc.json`) with `0600` permissions; UI RPCs and logs expose masked summaries only; WPS uses OS Keychain directly.
+- **No Shell Injection**: All CLI invocations execute via `execFile(..., { shell: false })` with argument arrays.
+- **Accessible & Responsive UI**: Collapses auxiliary panes below `680px`, with full ARIA `combobox` / `listbox` / `aria-live` semantics and keyboard navigation (`↑` `↓` `Enter` `←` `Esc`).
+
+<details>
+<summary><strong>🏗️ Project Structure, Development, Uninstall & Publishing</strong></summary>
 
 ```text
 dsh-cloudoc/
 ├── src/
-│   ├── shared/
-│   │   └── protocol.ts                # 统一 CloudocNode / Citation / RPC / Settings 类型与脱敏工具
-│   ├── host/
-│   │   ├── index.ts                   # Cordis Host 插件入口
-│   │   ├── remote.ts                  # Typert Remote RPC 服务 (remote.cloudoc)
-│   │   ├── service.ts                 # 聚合路由、多平台故障隔离、429 退避、setup action
-│   │   ├── cache.ts                   # TTL + stale-while-error 目录/搜索缓存
-│   │   ├── config.ts                  # 0600 本地配置存储、环境变量覆盖与飞书月度额度持久化
-│   │   ├── mcp-client.ts              # 通用 Streamable HTTP MCP 客户端（JSON + SSE）
-│   │   ├── context.ts                 # agent/pre-step 会话引用上下文注入钩子
-│   │   ├── updates.ts                 # CLI / MCP 版本与能力变更检测
-│   │   ├── tool.ts                    # read_cloudoc / configure_cloudoc Agent Tools
-│   │   └── adapters/
-│   │       ├── qqdocs-mcp.ts          # 腾讯文档远程 MCP 适配器
-│   │       ├── wps-kdocs.ts           # WPS kdocs-cli / Skill Hub MCP 适配器
-│   │       └── feishu-personal.ts     # 飞书团队自建应用 + lark-cli 适配器
-│   └── shell/
-│       ├── index.ts                   # DSH Shell 入口（sidebar.panellist / main / conversation.input.overlay）
-│       ├── CloudocNativeOverlay.tsx   # 监听原生输入框 `#`，插入 ReferenceChip
-│       ├── CloudocMentionPopover.tsx  # 三栏「我的云文档」浮层与全状态 UI
-│       ├── CloudocSettingsPage.tsx    # AI 引导 / 手动配置页与一键登录、试拉目录、升级
-│       ├── setup-prompts.ts           # AI 引导配置提示词
-│       ├── remote.ts                  # Typert 客户端 RPC 描述符
-│       ├── slots.ts                   # DSH UI 插槽类型声明
-│       └── locales.ts / i18n.ts       # 中英双语文案
-├── locale/                            # 插件元数据中英文字典
-├── scripts/
-│   ├── build.mjs                      # 并行执行 tsc (Host) 与 tsdown (Browser Client)
-│   ├── dev-web.sh                     # 编译、按需安装到 DSH web profile 并拉起本地 Web
-│   └── publish-dsh-market.sh          # 构建、推送 lib/、加 dsh-plugin 标签并提 awesome-dsh-plugin PR
-├── tests/                             # Vitest 单元测试与 happy-dom UI 交互测试
-├── cordis.patch.yml                   # DSH 插件声明补丁
-└── package.json
+│   ├── shared/protocol.ts             # Unified CloudocNode / Citation / RPC / Settings & redaction
+│   ├── host/                          # Cordis entry, RPC, multi-provider service, TTL cache, 0600 config, HTTP MCP client, pre-step hook, tools & 3 adapters
+│   └── shell/                         # Native `#` overlay, 3-column popover, AI guided/manual settings page & zh/en locales
+├── tests/                             # Vitest unit & happy-dom UI interaction tests
+└── scripts/                           # build.mjs, dev-web.sh & publish-dsh-market.sh
 ```
 
----
-
-## 开发命令
-
-环境要求：Node.js `>= 20`、pnpm `>= 10`。
-
 ```bash
-# 安装依赖
-pnpm install
+# Development & tests (Node >= 20, pnpm >= 10)
+pnpm typecheck && pnpm test && pnpm build
 
-# TypeScript 类型检查（无产物输出）
-pnpm typecheck
+# One-command dev loop (copy .env.example to .env and set DSH_REPO_DIR first)
+cp .env.example .env && pnpm run dev:web
 
-# 运行全量单元测试与 UI 交互测试
-pnpm test
+# Uninstall
+dsh plugin --profile <profile> remove @sysusicily/dsh-cloudoc
 
-# 监听模式运行测试
-pnpm test:watch
-
-# 构建 Host (lib/host) 与 Web Client Bundle (lib/client/index.js)
-pnpm build
-
-# 一键编译本插件 + 按需安装到 DSH web profile（已是最新则跳过）+ 拉起本地 deepseek-harness Web
-# 需先复制 .env.example 为 .env 并填写 DSH_REPO_DIR
-cp .env.example .env
-pnpm run dev:web
-
-# 清理构建产物与增量缓存
-pnpm clean
-```
-
----
-
-## 发布到 dsh-market
-
-`dsh-market` 索引来自 [`awesome-dsh-plugin/awesome-dsh-plugin`](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 的目录条目，并要求 GitHub 仓库满足以下条件：
-
-1. 仓库为 **Public**，默认分支为 `main`，且仓库创建时间满 **1 天**。
-2. 仓库已提交源码变更并推送至 `origin/main`（发布脚本仅负责构建并提交 `lib/`）。
-3. 本机已登录 GitHub CLI（`gh auth login`）。
-
-### 预演发布（不提交、不推送、不发 PR）
-
-```bash
+# Publish to dsh-market (requires gh auth login)
 pnpm run publish:dsh-market:dry
-# 或
-bash scripts/publish-dsh-market.sh --dry-run
-```
-
-### 正式发布到 dsh-market
-
-```bash
 pnpm run publish:dsh-market
-# 或
-bash scripts/publish-dsh-market.sh
 ```
 
-脚本会自动完成：
-1. 校验 `package.json`（`dsh.bundle.patch`）、`cordis.patch.yml`、Git 分支状态与仓库可见性；
-2. 运行 `pnpm typecheck`、`pnpm test` 与 `pnpm build` 生成 `lib/host/index.js` 和 `lib/client/index.js`；
-3. 自动提交更新后的 `lib/` 并推送至 `origin/main`；
-4. 为仓库添加 GitHub Topic `dsh-plugin`；
-5. Fork `awesome-dsh-plugin/awesome-dsh-plugin`，写入 `data/plugins/sysusicily__dsh-cloudoc.yml` 并自动创建收录 PR（PR 合并后通常 1 天内会被 `dsh-market` 索引上线）。
+</details>
 
 ---
 
-## 隐私与安全
+## 🗺️ Roadmap
 
-- 仓库源码与构建产物中**零硬编码密钥**。
-- 本地凭据文件默认保存在 `~/.dsh/plugins/dsh-cloudoc/dsh-cloudoc.json`（权限 `0600`）；若 DSH 提供 profile 目录，则写入对应 profile 下的 `dsh-cloudoc/dsh-cloudoc.json`。所有前端状态接口与日志均只返回脱敏摘要；WPS CLI 模式直接复用操作系统钥匙串（Keychain）。
-- 所有外部 CLI 子进程调用均使用 `execFile(..., { shell: false })` 参数数组，杜绝 shell 命令注入。
+- [x] Personal-account adapters for Tencent Docs, WPS KDocs & Feishu Docs
+- [x] Native `#` three-column picker with keyboard nav & clickable `ReferenceChip`
+- [x] Built-in AI Guided Setup (`configure_cloudoc`) & on-demand `read_cloudoc`
+- [ ] Google Docs / Notion optional personal bridges
+- [ ] Spreadsheet range-level citations & table preview
+
+See the [open issues](https://github.com/sysusicily/dsh-cloudoc/issues) for a full list of proposed features and known issues.
 
 ---
 
-## 许可证
+## 🤝 Contributing
 
-本项目基于 [Apache License 2.0](./LICENSE) 开源。
+Contributions are welcome and greatly appreciated!
+
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feat/amazing-feature`)
+3. Run `pnpm typecheck && pnpm test && pnpm build`
+4. Commit your changes (`git commit -m 'feat: add amazing feature'`)
+5. Push to the branch (`git push origin feat/amazing-feature`) and open a Pull Request
+
+---
+
+## 📄 License
+
+Distributed under the [Apache License 2.0](./LICENSE).
+
+---
+
+<div align="center">
+  If <strong>dsh-cloudoc</strong> saves you time, please consider giving it a ⭐️ on GitHub!
+</div>
