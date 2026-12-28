@@ -21,7 +21,7 @@ import {
 } from '../shared/protocol.js'
 import { CloudocCache } from './cache.js'
 import { CloudocConfigStore } from './config.js'
-import { CloudocUpstreamError, execFileSafe, truncateContent, type CloudocProvider } from './provider.js'
+import { CloudocUpstreamError, execFileSafe, type CloudocProvider } from './provider.js'
 import { CloudocUpdateService } from './updates.js'
 
 export interface CloudocServiceOptions {
@@ -359,21 +359,45 @@ export class CloudocService {
         message: `Cloudoc provider "${request.provider}" is not registered.`,
       })
     }
-    const maxChars = request.maxChars ?? this.configStore.getEffectiveConfig().maxContentChars
     const raw = await this.runWithBackoff(() =>
       provider.readContent({
         provider: request.provider,
         id: request.id,
         url: request.url,
-        maxChars,
       }),
     )
-    const truncated = truncateContent(raw.content, maxChars)
+    const fullText = raw.content ?? ''
+    const totalChars = Math.max(raw.totalChars, fullText.length)
+    const offset =
+      typeof request.offset === 'number' && Number.isFinite(request.offset) && request.offset > 0
+        ? Math.min(Math.floor(request.offset), fullText.length)
+        : 0
+
+    // Do NOT forcibly truncate by default; return full content and let DeepSeek Agent chunk/paginate on demand
+    if (typeof request.maxChars !== 'number' || !Number.isFinite(request.maxChars) || request.maxChars <= 0) {
+      const content = offset > 0 ? fullText.slice(offset) : fullText
+      return {
+        ...raw,
+        content,
+        truncated: raw.truncated,
+        totalChars,
+        offset,
+        hasMore: false,
+      }
+    }
+
+    const limit = Math.floor(request.maxChars)
+    const content = fullText.slice(offset, offset + limit)
+    const nextOffset = offset + content.length
+    const hasMore = nextOffset < fullText.length
     return {
       ...raw,
-      content: truncated.content,
-      truncated: raw.truncated || truncated.truncated,
-      totalChars: Math.max(raw.totalChars, truncated.totalChars),
+      content,
+      truncated: raw.truncated || hasMore,
+      totalChars,
+      offset,
+      ...(hasMore ? { nextOffset } : {}),
+      hasMore,
     }
   }
 

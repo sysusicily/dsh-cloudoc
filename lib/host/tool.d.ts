@@ -26,6 +26,7 @@ export interface ReadCloudocToolArgs {
     provider: CloudocProviderId;
     id: string;
     url?: string;
+    offset?: number;
     maxChars?: number;
 }
 export interface ConfigureCloudocToolArgs {

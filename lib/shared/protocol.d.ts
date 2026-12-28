@@ -62,6 +62,9 @@ export interface CloudocReadRequest {
     provider: CloudocProviderId;
     id: string;
     url?: string;
+    /** Optional 0-based character offset for agent-driven segmented reading (defaults to 0). */
+    offset?: number;
+    /** Optional explicit chunk size; omit to return full content without forced truncation. */
     maxChars?: number;
 }
 export interface CloudocReadResult {
@@ -73,6 +76,9 @@ export interface CloudocReadResult {
     content: string;
     truncated: boolean;
     totalChars: number;
+    offset?: number;
+    nextOffset?: number;
+    hasMore?: boolean;
     warnings?: string[];
 }
 export interface CloudocProviderStatus {

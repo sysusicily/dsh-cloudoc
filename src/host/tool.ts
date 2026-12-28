@@ -75,6 +75,7 @@ export interface ReadCloudocToolArgs {
   provider: CloudocProviderId
   id: string
   url?: string
+  offset?: number
   maxChars?: number
 }
 
@@ -99,6 +100,10 @@ export function validateReadCloudocArgs(args: unknown): ReadCloudocToolArgs {
   if (typeof obj.id !== 'string' || obj.id.trim().length === 0) {
     throw new Error('read_cloudoc requires a non-empty string `id`.')
   }
+  const offset =
+    typeof obj.offset === 'number' && Number.isFinite(obj.offset) && obj.offset >= 0
+      ? Math.floor(obj.offset)
+      : undefined
   const maxChars =
     typeof obj.maxChars === 'number' && Number.isFinite(obj.maxChars) && obj.maxChars > 0
       ? Math.round(obj.maxChars)
@@ -109,6 +114,7 @@ export function validateReadCloudocArgs(args: unknown): ReadCloudocToolArgs {
     provider: obj.provider as CloudocProviderId,
     id: obj.id.trim(),
     url,
+    offset,
     maxChars,
   }
 }
@@ -151,7 +157,7 @@ export function createReadCloudocToolDefinition(service: CloudocService): HostTo
   return {
     name: 'read_cloudoc',
     description:
-      'Read the Markdown or plain-text content of a personal cloud document referenced by the user via # cloud-doc mention (Tencent Docs `qqdocs`, WPS KDocs `wps`, or Feishu Docs `feishu`). Call this tool on demand when you need the document body.',
+      'Read the full Markdown or plain-text content of a personal cloud document referenced by the user via # cloud-doc mention (Tencent Docs `qqdocs`, WPS KDocs `wps`, or Feishu Docs `feishu`). Returns full untruncated content by default so the agent can process or chunk it as needed; optionally accepts `offset` and `maxChars` for explicit segmented reading.',
     parameters: {
       type: 'object',
       properties: {
@@ -168,9 +174,13 @@ export function createReadCloudocToolDefinition(service: CloudocService): HostTo
           type: 'string',
           description: 'Optional original document URL from the citation.',
         },
+        offset: {
+          type: 'integer',
+          description: 'Optional 0-based character offset when reading a large document in segments.',
+        },
         maxChars: {
           type: 'integer',
-          description: 'Optional maximum character limit (500 to 100000) for the returned document text.',
+          description: 'Optional explicit chunk size in characters. Omit to return the complete document without truncation.',
         },
       },
       required: ['provider', 'id'],

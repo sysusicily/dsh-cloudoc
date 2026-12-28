@@ -273,28 +273,60 @@ describe('Phase 0 — Core Cache, Config, MCP Client, Service, and Tool', () => 
     })
   })
 
-  it('validates read_cloudoc tool arguments, truncates content, and deduplicates citations', async () => {
+  it('validates read_cloudoc tool arguments, returns full untruncated content by default, supports agent chunking via offset/maxChars, and deduplicates citations', async () => {
     const dir = makeTempDir()
     const configStore = new CloudocConfigStore({ profileDir: dir, env: {} })
+    const longContent = 'B'.repeat(25_000)
     const service = new CloudocService({
       configStore,
-      providers: [makeMockProvider('qqdocs')],
+      providers: [
+        makeMockProvider('qqdocs', {
+          readContent: async (req) => ({
+            provider: 'qqdocs',
+            id: req.id,
+            format: 'markdown',
+            content: longContent,
+            truncated: false,
+            totalChars: longContent.length,
+          }),
+        }),
+      ],
     })
     const tool = createReadCloudocToolDefinition(service)
 
     await expect(tool.execute({ provider: 'unknown', id: '1' })).rejects.toThrow(/provider/)
     await expect(tool.execute({ provider: 'qqdocs', id: '' })).rejects.toThrow(/non-empty/)
 
-    const res = (await tool.execute({ provider: 'qqdocs', id: 'doc-1', maxChars: 50 })) as {
+    // Default read returns FULL untruncated document (no forced 12,000-char cutoff)
+    const full = (await tool.execute({ provider: 'qqdocs', id: 'doc-1' })) as {
       ok: boolean
       truncated: boolean
       content: string
       totalChars: number
+      hasMore: boolean
     }
-    expect(res.ok).toBe(true)
-    expect(res.truncated).toBe(true)
-    expect(res.totalChars).toBe(200)
-    expect(res.content).toContain('[truncated 150 characters]')
+    expect(full.ok).toBe(true)
+    expect(full.truncated).toBe(false)
+    expect(full.hasMore).toBe(false)
+    expect(full.totalChars).toBe(25_000)
+    expect(full.content.length).toBe(25_000)
+
+    // Explicit offset + maxChars supports DeepSeek Agent segmented reading
+    const seg1 = (await tool.execute({ provider: 'qqdocs', id: 'doc-1', offset: 0, maxChars: 100 })) as {
+      ok: boolean
+      truncated: boolean
+      content: string
+      totalChars: number
+      offset: number
+      nextOffset: number
+      hasMore: boolean
+    }
+    expect(seg1.ok).toBe(true)
+    expect(seg1.truncated).toBe(true)
+    expect(seg1.content.length).toBe(100)
+    expect(seg1.offset).toBe(0)
+    expect(seg1.nextOffset).toBe(100)
+    expect(seg1.hasMore).toBe(true)
 
     const normalized = normalizeCitations([
       { provider: 'qqdocs', id: '1', kind: 'doc', title: 'Doc 1' },

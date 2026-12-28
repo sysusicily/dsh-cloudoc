@@ -157,7 +157,8 @@ describe('Phase 4 — CloudocSettingsPage & Narrow Viewport Popover', () => {
 
     render(<CloudocSettingsPage api={api} onStartGuidedSetup={onStartGuidedSetup} />)
 
-    await waitFor(() => expect(screen.getByTestId('cloudoc-global-settings')).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId('connected-panel-qqdocs')).toBeTruthy())
+    expect(screen.queryByTestId('cloudoc-global-settings')).toBeNull()
     expect(screen.getByTestId('setup-progress-bar').textContent).toContain('1 / 3')
     expect(screen.getByTestId('provider-card-qqdocs')).toBeTruthy()
     expect(screen.getByTestId('provider-card-wps')).toBeTruthy()
@@ -231,12 +232,6 @@ describe('Phase 4 — CloudocSettingsPage & Narrow Viewport Popover', () => {
       expect(api.runCloudocSetupAction).toHaveBeenCalledWith({ provider: 'wps', action: 'login_cli' }),
     )
     expect(screen.getByTestId('result-wps').textContent).toContain('WPS 个人账号授权成功')
-
-    fireEvent.click(screen.getByTestId('toggle-composer-bar'))
-    await waitFor(() => expect(api.saveCloudocSettings).toHaveBeenCalledWith({ showComposerBar: false }))
-
-    fireEvent.change(screen.getByTestId('select-cache-ttl'), { target: { value: '15' } })
-    await waitFor(() => expect(api.saveCloudocSettings).toHaveBeenCalledWith({ cacheTtlMinutes: 15 }))
 
     fireEvent.click(screen.getByTestId('settings-clear-cache'))
     await waitFor(() => expect(api.clearCloudocCache).toHaveBeenCalled())

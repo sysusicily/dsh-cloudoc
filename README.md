@@ -4,20 +4,21 @@
 
 > License: [Apache-2.0](./LICENSE) · Node.js `>= 20` · pnpm `>= 10` · `deepseek-harness >= 0.2.2-rc.5`
 
-`dsh-cloudoc`（`@sysusicily/dsh-cloudoc`）是一个独立的 **deepseek-harness (`dsh`)** 插件。在对话输入框上方引用条输入 `#` 即可唤起三栏云文档面板（避免与 DSH 内置 `@` 文件/会话引用冲突），浏览或搜索个人 **腾讯文档**、**WPS 金山文档** 与 **飞书文档** 的目录与文件，将选中文档以轻量引用 Chip 挂载到当前会话，并由 Agent 通过 `read_cloudoc` 工具按需读取正文。
+`dsh-cloudoc`（`@sysusicily/dsh-cloudoc`）是一个独立的 **deepseek-harness (`dsh`)** 插件。在 DSH 原生对话输入框中输入 `#` 即可唤起三栏「我的云文档」面板，浏览或搜索 **腾讯文档**、**WPS 金山文档** 与 **飞书文档** 的目录与文件。选中后会插入与 `@file` 相同的原生引用 Chip，点击可打开原文；Agent 再通过 `read_cloudoc` 按需读取正文。`#` 触发与 DSH 内置 `@` 文件/会话引用分开工作。
 
 ---
 
 ## 核心特性
 
-- **全平台个人版免企业认证**：仅使用三大平台官方公开的个人 MCP / CLI 能力，无需企业营业执照。
-- **三栏 `# 云文档` 唤起面板（不与 `@` 冲突）**：
+- **免营业执照接入三大平台**：腾讯文档、WPS 使用官方个人 MCP / CLI；飞书使用免费「企业/团队」身份下的自建应用 + 官方 `lark-cli`。
+- **原生输入框 `#` 唤起三栏面板**：
   - **左栏快捷视图**：我的文档 / 最近访问 / 星标收藏 / 与我共享
   - **中栏浏览与搜索**：平台筛选 Tab、文件类型胶囊、目录面包屑钻取、关键词高亮、300ms 防抖与 `requestSeq` 竞态丢弃、中文输入法 `isComposing` 护栏
   - **右栏元数据预览**：类型、路径、更新时间、ID、`引用到当前对话` / `进入此文件夹` / `打开原云文档`
-  - **响应式与无障碍**：`< 860px` 窄屏自动折叠辅助栏；完整 ARIA `combobox` / `listbox` / `aria-live` 语义与键盘导航（`↑`/`↓`/`Enter`/`←`/`Esc`/`Backspace`）
-- **插件内置引导式配置页**：侧边栏打开「云文档」即可看到 `X / 3` 接入进度条与三平台分步交互向导，支持一键「浏览器登录 WPS / 飞书」、一键「测试试拉目录」和一键复制安装命令/回调 URL。
-- **轻量引用 + 按需读取**：选中文档仅注入轻量引用 Chip（自动按 `provider:id` 去重、单条最多 8 篇），通过 `agent/pre-step` 钩子自动告知 Agent 按需调用 `read_cloudoc` 并按字符上限截断，不撑爆上下文。
+  - **响应式与无障碍**：`< 680px` 窄屏自动折叠辅助栏；完整 ARIA `combobox` / `listbox` / `aria-live` 语义与键盘导航（`↑`/`↓`/`Enter`/`←`/`Esc`）
+- **原生引用 Chip**：选中文档会替换 `#关键词`，插入 DSH 原生 `ReferenceChip`（与 `+` / `@file` 同类），按 `provider:id` 去重，单条最多 8 篇；点击 Chip 打开原云文档。
+- **插件内置「我的云文档」配置页**：侧边栏打开后可见 `X / 3` 接入进度，每个平台均可选「AI 引导」或「手动配置」。支持一键安装 CLI、弹出系统浏览器登录、试拉目录、升级 CLI / 刷新 MCP，以及 24 小时静默版本检测。
+- **轻量引用 + 按需读取**：发送时通过 `agent/pre-step` 注入轻量引用块；Agent 仅在需要正文时调用 `read_cloudoc`。默认返回完整内容，也可传入 `offset` / `maxChars` 分段读取。
 - **限流退避与本地缓存**：按目录懒加载 + 可配 TTL 缓存 + HTTP 429 指数退避 + `stale-while-error` 兜底横幅与重试。
 
 ---
@@ -37,19 +38,19 @@ pnpm install && pnpm build
 dsh plugin --profile web add /path/to/dsh-cloudoc
 ```
 
-安装完成后重启 `dsh`，在左侧边栏点击「云文档」图标即可进入内置引导式配置页。
+安装完成后重启 `dsh`，在左侧边栏点击「我的云文档」即可进入配置页。
 
 ---
 
-## 三平台个人版免企业配置
+## 三平台接入
 
-所有配置步骤均已内置在插件「云文档」管理页中，也支持环境变量覆盖：
+所有配置步骤均已内置在插件「我的云文档」管理页中，也支持环境变量覆盖。每个平台都可走「AI 一键引导配置」（Agent 调用 `configure_cloudoc` 并弹出系统浏览器），或按下面步骤手动完成。
 
-| 平台 | 官方个人方案 | 免企业 | 接入方式 | 环境变量（可选） |
+| 平台 | 官方方案 | 免营业执照 | 接入方式 | 环境变量（可选） |
 | :--- | :--- | :---: | :--- | :--- |
-| **腾讯文档** | 官方远程 HTTP MCP（`https://docs.qq.com/openapi/mcp`） | ✅ | 打开 [官方 MCP 授权页](https://docs.qq.com/open/auth/mcp.html) 用个人 QQ/微信生成 Token，直接填入插件管理页保存（Header 严格使用 `Authorization`，无需加 `Bearer`） | `DSH_CLOUDOC_QQDOCS_TOKEN` 或 `TENCENT_DOCS_TOKEN` |
-| **WPS 金山文档** | 官方 `kdocs-cli`（系统钥匙串 Keychain） | ✅ | 安装 `kdocs-cli` 后在插件管理页点击「浏览器登录 WPS」完成授权 | —（自动复用系统钥匙串） |
-| **飞书文档** | 个人免费自建应用 + 官方 `lark-cli`（`user_access_token`） | ✅ | 在 [飞书开放平台](https://open.feishu.cn/app) 建个人自建应用，配回调 `http://localhost:3000/callback`、开 `drive:drive.readonly` 并发布，管理页填 `App ID / Secret` 并点「浏览器登录飞书」 | `DSH_CLOUDOC_FEISHU_APP_ID`、`DSH_CLOUDOC_FEISHU_APP_SECRET` |
+| **腾讯文档** | 官方远程 HTTP MCP（`https://docs.qq.com/openapi/mcp`） | ✅ | 打开 [官方 MCP 授权页](https://docs.qq.com/open/auth/mcp.html) 用个人 QQ/微信生成 Token，填入管理页保存（Header 使用原始 Token，无需加 `Bearer`） | `DSH_CLOUDOC_QQDOCS_TOKEN` 或 `TENCENT_DOCS_TOKEN` |
+| **WPS 金山文档** | 官方 `kdocs-cli`（系统钥匙串 Keychain） | ✅ | 安装 `kdocs-cli` 后在管理页点击「浏览器登录 WPS」完成授权 | —（自动复用系统钥匙串） |
+| **飞书文档** | 免费团队自建应用 + 官方 `lark-cli`（`user_access_token`） | ✅ | 先切换到免费「企业/团队」身份（纯个人版会被策略拦截），在 [飞书开放平台](https://open.feishu.cn/app) 建自建应用，配回调 `http://localhost:3000/callback`，开通 `drive:drive:readonly`（可选 `wiki:wiki:readonly`、`search:docs:read`）并发布；管理页填 `App ID / Secret` 后点「浏览器登录飞书」，仅申请最小只读权限 | `DSH_CLOUDOC_FEISHU_APP_ID`、`DSH_CLOUDOC_FEISHU_APP_SECRET` |
 
 ---
 
@@ -68,21 +69,25 @@ dsh-cloudoc/
 │   │   ├── config.ts                  # 0600 本地配置存储、环境变量覆盖与飞书月度额度持久化
 │   │   ├── mcp-client.ts              # 通用 Streamable HTTP MCP 客户端（JSON + SSE）
 │   │   ├── context.ts                 # agent/pre-step 会话引用上下文注入钩子
-│   │   ├── tool.ts                    # read_cloudoc Agent Tool
+│   │   ├── updates.ts                 # CLI / MCP 版本与能力变更检测
+│   │   ├── tool.ts                    # read_cloudoc / configure_cloudoc Agent Tools
 │   │   └── adapters/
 │   │       ├── qqdocs-mcp.ts          # 腾讯文档远程 MCP 适配器
 │   │       ├── wps-kdocs.ts           # WPS kdocs-cli / Skill Hub MCP 适配器
-│   │       └── feishu-personal.ts     # 飞书个人 BYO lark-cli 适配器
+│   │       └── feishu-personal.ts     # 飞书团队自建应用 + lark-cli 适配器
 │   └── shell/
-│       ├── index.ts                   # DSH Shell 入口（挂载 sidebar / main / conversation.input.dock）
-│       ├── CloudocComposerBar.tsx     # 伴随引用条、# 触发、IME 护栏与 Chip 管理
-│       ├── CloudocMentionPopover.tsx  # 三栏 # 云文档浮层与全状态 UI
-│       ├── CloudocSettingsPage.tsx    # 内置分步引导配置页与一键登录/试拉目录
+│       ├── index.ts                   # DSH Shell 入口（sidebar.panellist / main / conversation.input.overlay）
+│       ├── CloudocNativeOverlay.tsx   # 监听原生输入框 `#`，插入 ReferenceChip
+│       ├── CloudocMentionPopover.tsx  # 三栏「我的云文档」浮层与全状态 UI
+│       ├── CloudocSettingsPage.tsx    # AI 引导 / 手动配置页与一键登录、试拉目录、升级
+│       ├── setup-prompts.ts           # AI 引导配置提示词
 │       ├── remote.ts                  # Typert 客户端 RPC 描述符
 │       ├── slots.ts                   # DSH UI 插槽类型声明
 │       └── locales.ts / i18n.ts       # 中英双语文案
+├── locale/                            # 插件元数据中英文字典
 ├── scripts/
 │   ├── build.mjs                      # 并行执行 tsc (Host) 与 tsdown (Browser Client)
+│   ├── dev-web.sh                     # 编译、按需安装到 DSH web profile 并拉起本地 Web
 │   └── publish-dsh-market.sh          # 构建、推送 lib/、加 dsh-plugin 标签并提 awesome-dsh-plugin PR
 ├── tests/                             # Vitest 单元测试与 happy-dom UI 交互测试
 ├── cordis.patch.yml                   # DSH 插件声明补丁
@@ -158,7 +163,7 @@ bash scripts/publish-dsh-market.sh
 ## 隐私与安全
 
 - 仓库源码与构建产物中**零硬编码密钥**。
-- 本地凭据文件默认保存在 `~/.dsh/plugins/dsh-cloudoc/dsh-cloudoc.json`（权限 `0600`），所有前端状态接口与日志均只返回脱敏摘要；WPS CLI 模式直接复用操作系统钥匙串（Keychain）。
+- 本地凭据文件默认保存在 `~/.dsh/plugins/dsh-cloudoc/dsh-cloudoc.json`（权限 `0600`）；若 DSH 提供 profile 目录，则写入对应 profile 下的 `dsh-cloudoc/dsh-cloudoc.json`。所有前端状态接口与日志均只返回脱敏摘要；WPS CLI 模式直接复用操作系统钥匙串（Keychain）。
 - 所有外部 CLI 子进程调用均使用 `execFile(..., { shell: false })` 参数数组，杜绝 shell 命令注入。
 
 ---
