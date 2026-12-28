@@ -32,6 +32,11 @@ function makeSettings(): CloudocPublicSettings {
       enableWiki: true,
       cacheTtlMinutes: 15,
     },
+    dingtalk: {
+      cliPath: 'dws',
+      profile: '',
+      enableWiki: true,
+    },
   }
 }
 
@@ -41,6 +46,17 @@ function makeProbe(): CloudocProbeReport {
       { provider: 'qqdocs', state: 'connected', transport: 'Remote HTTP MCP', checkedAt: Date.now() },
       { provider: 'wps', state: 'missing_cli', transport: 'kdocs-cli', checkedAt: Date.now() },
       { provider: 'feishu', state: 'unconfigured', transport: 'lark-cli (BYO)', checkedAt: Date.now() },
+      {
+        provider: 'dingtalk',
+        state: 'connected',
+        transport: 'dws CLI (Enterprise User OAuth)',
+        accountLabel: '张三 · 星辰科技',
+        profiles: [
+          { id: 'dingA:u1', label: '张三 · 蓝海集团', corpId: 'dingA', corpName: '蓝海集团', userId: 'u1', userName: '张三', isCurrent: true },
+          { id: 'dingB:u2', label: '张三 · 星辰科技', corpId: 'dingB', corpName: '星辰科技', userId: 'u2', userName: '张三', isCurrent: false },
+        ],
+        checkedAt: Date.now(),
+      },
     ],
     cacheEntries: 7,
     checkedAt: Date.now(),
@@ -75,6 +91,11 @@ describe('Phase 4 — CloudocSettingsPage & Narrow Viewport Popover', () => {
           showComposerBar: patch.showComposerBar ?? settings.showComposerBar,
           cacheTtlMinutes: patch.cacheTtlMinutes ?? settings.cacheTtlMinutes,
           maxContentChars: patch.maxContentChars ?? settings.maxContentChars,
+          dingtalk: {
+            ...settings.dingtalk,
+            ...(patch.dingtalk?.profile !== undefined ? { profile: patch.dingtalk.profile } : {}),
+            ...(patch.dingtalk?.enableWiki !== undefined ? { enableWiki: patch.dingtalk.enableWiki } : {}),
+          },
         }
         return settings
       }),
@@ -159,10 +180,19 @@ describe('Phase 4 — CloudocSettingsPage & Narrow Viewport Popover', () => {
 
     await waitFor(() => expect(screen.getByTestId('connected-panel-qqdocs')).toBeTruthy())
     expect(screen.queryByTestId('cloudoc-global-settings')).toBeNull()
-    expect(screen.getByTestId('setup-progress-bar').textContent).toContain('1 / 3')
+    expect(screen.getByTestId('setup-progress-bar').textContent).toContain('2 / 4')
     expect(screen.getByTestId('provider-card-qqdocs')).toBeTruthy()
     expect(screen.getByTestId('provider-card-wps')).toBeTruthy()
     expect(screen.getByTestId('provider-card-feishu')).toBeTruthy()
+    expect(screen.getByTestId('provider-card-dingtalk')).toBeTruthy()
+    expect(screen.getByTestId('connected-panel-dingtalk')).toBeTruthy()
+
+    // Multi-enterprise DingTalk profile selector persists plugin-scoped profile
+    const profileSelect = screen.getByTestId('dingtalk-profile-select') as HTMLSelectElement
+    fireEvent.change(profileSelect, { target: { value: 'dingB:u2' } })
+    await waitFor(() =>
+      expect(api.saveCloudocSettings).toHaveBeenCalledWith({ dingtalk: { profile: 'dingB:u2' } }),
+    )
 
     // Connected provider (qqdocs) renders the connected summary panel instead of setup wizard
     expect(screen.getByTestId('connected-panel-qqdocs')).toBeTruthy()
@@ -262,6 +292,12 @@ describe('Phase 4 — CloudocSettingsPage & Narrow Viewport Popover', () => {
     expect(feishuPrompt).toContain('http://localhost:3000/callback')
     expect(feishuPrompt).toContain('lark-cli')
 
+    const dingtalkPrompt = buildGuidedSetupPrompt('dingtalk')
+    expect(dingtalkPrompt).toContain('dws')
+    expect(dingtalkPrompt).toContain('login_cli')
+    expect(dingtalkPrompt).toContain('CLI 访问管理')
+    expect(dingtalkPrompt).toContain('严禁引导我创建新企业')
+
     const submit = vi.fn()
     const requestDraftInitialization = vi.fn(() => 'applied')
     const binding = { sessionId: 'sess-1', ctx: { id: 'actx-1' } }
@@ -330,6 +366,7 @@ describe('Phase 4 — CloudocSettingsPage & Narrow Viewport Popover', () => {
     )
 
     expect(screen.queryByTestId('platform-tab-all')).toBeNull()
+    expect(screen.getByTestId('platform-tab-dingtalk')).toBeTruthy()
     expect(screen.getByTestId('popover-view-bar')).toBeTruthy()
     expect(screen.getByTestId('view-btn-recent')).toBeTruthy()
     expect(screen.getByTestId('cloudoc-option-qqdocs-d1')).toBeTruthy()
@@ -479,5 +516,76 @@ describe('Phase 4 — CloudocSettingsPage & Narrow Viewport Popover', () => {
     await waitFor(() => expect(screen.getByTestId('connected-panel-qqdocs')).toBeTruthy())
     expect(screen.getByTestId('status-badge-qqdocs').textContent).toContain('已连接')
     expect(screen.queryByTestId('probing-panel-qqdocs')).toBeNull()
+  })
+
+  it('renders unconnected/admin-blocked DingTalk card with manual install, login, and CLI 访问管理 guidance without enterprise creation copy', async () => {
+    const settings = makeSettings()
+    const blockedProbe: CloudocProbeReport = {
+      providers: [
+        { provider: 'qqdocs', state: 'unconfigured', transport: 'Remote HTTP MCP', checkedAt: Date.now() },
+        { provider: 'wps', state: 'missing_cli', transport: 'kdocs-cli', checkedAt: Date.now() },
+        { provider: 'feishu', state: 'unconfigured', transport: 'lark-cli (BYO)', checkedAt: Date.now() },
+        {
+          provider: 'dingtalk',
+          state: 'error',
+          transport: 'dws CLI (Enterprise User OAuth)',
+          cliVersion: 'dws version v1.0.74',
+          message:
+            '当前企业组织尚未开启 CLI 访问权限，或你的账号不在 CLI 授权白名单中。请联系当前企业管理员前往「钉钉开发者后台（open-dev.dingtalk.com）→ 更多 → 基本信息 → CLI 访问管理」开启授权，或在设置页切换至其他已授权企业 Profile。',
+          actionUrl: 'https://open-dev.dingtalk.com/',
+          checkedAt: Date.now(),
+        },
+      ],
+      cacheEntries: 0,
+      checkedAt: Date.now(),
+    }
+
+    const api: CloudocApi = {
+      probeProviders: vi.fn(async () => blockedProbe),
+      listCloudocNodes: vi.fn(async () => ({ items: [], stale: false, providerErrors: [] })),
+      searchCloudocNodes: vi.fn(async () => ({ items: [], stale: false, providerErrors: [] })),
+      readCloudocContent: vi.fn(async () => ({
+        provider: 'dingtalk',
+        id: '1',
+        format: 'markdown',
+        content: '',
+        truncated: false,
+        totalChars: 0,
+      })),
+      getCloudocSettings: vi.fn(async () => settings),
+      saveCloudocSettings: vi.fn(async () => settings),
+      clearCloudocCache: vi.fn(async () => ({ cleared: 0, remaining: 0 })),
+      setSessionCitations: vi.fn(async () => ({ count: 0 })),
+      runCloudocSetupAction: vi.fn(async (req) => ({
+        provider: req.provider,
+        action: req.action,
+        ok: true,
+        message: req.action === 'install_cli' ? 'dws CLI 安装成功' : '钉钉企业账号授权成功',
+      })),
+      checkCloudocUpdates: vi.fn(async () => ({ updates: [], checkedAt: Date.now(), fromCache: true })),
+    }
+
+    render(<CloudocSettingsPage api={api} />)
+
+    await waitFor(() => expect(screen.getByTestId('provider-card-dingtalk')).toBeTruthy())
+    expect(screen.getByTestId('setup-progress-bar').textContent).toContain('0 / 4')
+    expect(screen.getByTestId('error-dingtalk').textContent).toContain('CLI 访问管理')
+
+    // Switch DingTalk card to manual setup and verify install + login buttons
+    fireEvent.click(screen.getByTestId('mode-manual-dingtalk'))
+    const manualPanel = screen.getByTestId('manual-panel-dingtalk')
+    expect(manualPanel.textContent).toContain('CLI 访问管理')
+    expect(manualPanel.textContent).not.toContain('创建企业')
+    expect(manualPanel.textContent).not.toContain('新建企业')
+
+    fireEvent.click(screen.getByTestId('install-dingtalk-cli-btn'))
+    await waitFor(() =>
+      expect(api.runCloudocSetupAction).toHaveBeenCalledWith({ provider: 'dingtalk', action: 'install_cli' }),
+    )
+
+    fireEvent.click(screen.getByTestId('dingtalk-login-btn'))
+    await waitFor(() =>
+      expect(api.runCloudocSetupAction).toHaveBeenCalledWith({ provider: 'dingtalk', action: 'login_cli' }),
+    )
   })
 })

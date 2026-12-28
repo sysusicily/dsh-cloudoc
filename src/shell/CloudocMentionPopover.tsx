@@ -46,6 +46,11 @@ const PROVIDER_META: Record<CloudocProviderId, { fg: string; label: string }> = 
   qqdocs: { fg: '#1677ff', label: '腾讯文档' },
   wps: { fg: '#e0522b', label: 'WPS' },
   feishu: { fg: '#00a396', label: '飞书' },
+  dingtalk: { fg: '#0089ff', label: '钉钉' },
+}
+
+export function isDrillableContainer(node: Pick<CloudocNode, 'kind' | 'driveId'>): boolean {
+  return node.kind === 'folder' || (node.kind === 'wiki' && typeof node.driveId === 'string' && node.driveId.startsWith('wiki:'))
 }
 
 export function getOptionElementId(listboxId: string, index: number): string {
@@ -70,6 +75,17 @@ function PlatformIcon({ id }: { id: CloudocProviderId }): ReactElement {
           strokeWidth="1.9"
           strokeLinecap="round"
           strokeLinejoin="round"
+        />
+      </svg>
+    )
+  }
+  if (id === 'dingtalk') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
+        <circle cx="8" cy="8" r="6.5" fill="#0089ff" />
+        <path
+          d="M5.1 5.2L11.4 7.1L9.2 8.9L10.3 9.4L6.8 12.1L7.7 9.4L5.8 8.8L5.1 5.2Z"
+          fill="#ffffff"
         />
       </svg>
     )
@@ -400,11 +416,12 @@ export function CloudocMentionPopover(props: CloudocMentionPopoverProps): ReactE
       ? t('staleWarning')
       : `${props.items.length} items`
 
-  // Strictly 3 platforms — NO "All" tab
+  // Strictly 4 platforms — NO "All" tab
   const platformTabs: Array<{ id: CloudocProviderId; label: string }> = [
     { id: 'qqdocs', label: t('qqdocs') },
     { id: 'wps', label: t('wps') },
     { id: 'feishu', label: t('feishu') },
+    { id: 'dingtalk', label: t('dingtalk') },
   ]
 
   const views: Array<{ id: CloudocView; label: string }> = [
@@ -1047,7 +1064,7 @@ export function CloudocMentionPopover(props: CloudocMentionPopoverProps): ReactE
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {item.kind === 'folder' ? '进入 ›' : '引用 ↵'}
+                      {isDrillableContainer(item) ? '进入 ›' : '引用 ↵'}
                     </span>
                   )}
                 </div>

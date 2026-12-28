@@ -2,7 +2,7 @@ export declare const NS: "dsh-cloudoc";
 export declare const zh: {
     readonly panel: "我的云文档";
     readonly title: "我的云文档";
-    readonly subtitle: "所有 Token / App Secret 仅保存在本地（0600 或系统钥匙串），前端仅展示脱敏摘要。";
+    readonly subtitle: "所有 Token / App Secret 仅保存在本地，前端仅展示脱敏摘要。";
     readonly triggerButton: "# 云文档";
     readonly placeholder: "输入 #关键词 搜索云文档（如 #周报），或点击左侧按钮浏览目录…";
     readonly send: "发送";
@@ -13,6 +13,8 @@ export declare const zh: {
     readonly qqdocs: "腾讯文档";
     readonly wps: "WPS";
     readonly feishu: "飞书";
+    readonly dingtalk: "钉钉";
+    readonly dingtalkEnterpriseNotice: "仅支持已加入钉钉企业的用户，需企业管理员在「CLI 访问管理」中开启授权。";
     readonly viewMyDocs: "我的文档";
     readonly viewRecent: "最近访问";
     readonly viewStarred: "星标收藏";

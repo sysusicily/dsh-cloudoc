@@ -3,6 +3,7 @@ import type { CloudocConfigStore } from './config.js';
 import { type ExecFileFn } from './provider.js';
 export declare const LARK_CLI_NPM_LATEST_URL = "https://registry.npmjs.org/@larksuite/cli/latest";
 export declare const LARK_MCP_NPM_LATEST_URL = "https://registry.npmjs.org/@larksuiteoapi/lark-mcp/latest";
+export declare const DWS_CLI_NPM_LATEST_URL = "https://registry.npmjs.org/dingtalk-workspace-cli/latest";
 export interface CloudocUpdateServiceOptions {
     configStore: CloudocConfigStore;
     execFile?: ExecFileFn;
@@ -28,6 +29,7 @@ export declare class CloudocUpdateService {
     checkWps(): Promise<CloudocUpdateInfo>;
     private fetchNpmLatest;
     checkFeishu(): Promise<CloudocUpdateInfo>;
+    checkDingtalk(): Promise<CloudocUpdateInfo>;
     checkAll(force?: boolean): Promise<CloudocUpdateReport>;
 }
 //# sourceMappingURL=updates.d.ts.map

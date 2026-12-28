@@ -42,6 +42,11 @@ export interface CloudocStoredConfig {
     enableWiki: boolean
     cacheTtlMinutes: number
   }
+  dingtalk: {
+    cliPath: string
+    profile: string
+    enableWiki: boolean
+  }
   feishuQuota: {
     month: string
     calls: number
@@ -77,6 +82,11 @@ export function createDefaultConfig(): CloudocStoredConfig {
       appSecret: '',
       enableWiki: true,
       cacheTtlMinutes: DEFAULT_FEISHU_CACHE_TTL_MINUTES,
+    },
+    dingtalk: {
+      cliPath: 'dws',
+      profile: '',
+      enableWiki: true,
     },
     feishuQuota: {
       month: currentYearMonth(),
@@ -117,6 +127,11 @@ function mergeConfig(base: CloudocStoredConfig, raw: Partial<CloudocStoredConfig
       appSecret: cleanString(raw.feishu?.appSecret, base.feishu.appSecret),
       enableWiki: typeof raw.feishu?.enableWiki === 'boolean' ? raw.feishu.enableWiki : base.feishu.enableWiki,
       cacheTtlMinutes: clampNumber(raw.feishu?.cacheTtlMinutes, base.feishu.cacheTtlMinutes, 1, 180),
+    },
+    dingtalk: {
+      cliPath: cleanString(raw.dingtalk?.cliPath, base.dingtalk.cliPath) || 'dws',
+      profile: cleanString(raw.dingtalk?.profile, base.dingtalk.profile),
+      enableWiki: typeof raw.dingtalk?.enableWiki === 'boolean' ? raw.dingtalk.enableWiki : base.dingtalk.enableWiki,
     },
     feishuQuota: {
       month: cleanString(raw.feishuQuota?.month, base.feishuQuota.month) || currentYearMonth(),
@@ -213,6 +228,8 @@ export class CloudocConfigStore {
     const qqToken = this.env.DSH_CLOUDOC_QQDOCS_TOKEN?.trim() || this.env.TENCENT_DOCS_TOKEN?.trim()
     const feishuAppId = this.env.DSH_CLOUDOC_FEISHU_APP_ID?.trim()
     const feishuAppSecret = this.env.DSH_CLOUDOC_FEISHU_APP_SECRET?.trim()
+    const dingtalkProfile = this.env.DSH_CLOUDOC_DINGTALK_PROFILE?.trim()
+    const dingtalkCliPath = this.env.DSH_CLOUDOC_DINGTALK_CLI_PATH?.trim()
 
     return {
       ...this.state,
@@ -224,6 +241,11 @@ export class CloudocConfigStore {
         ...this.state.feishu,
         appId: feishuAppId || this.state.feishu.appId,
         appSecret: feishuAppSecret || this.state.feishu.appSecret,
+      },
+      dingtalk: {
+        ...this.state.dingtalk,
+        cliPath: dingtalkCliPath || this.state.dingtalk.cliPath,
+        profile: dingtalkProfile || this.state.dingtalk.profile,
       },
     }
   }
@@ -256,6 +278,11 @@ export class CloudocConfigStore {
         enableWiki: eff.feishu.enableWiki,
         cacheTtlMinutes: eff.feishu.cacheTtlMinutes,
       },
+      dingtalk: {
+        cliPath: eff.dingtalk.cliPath,
+        profile: eff.dingtalk.profile,
+        enableWiki: eff.dingtalk.enableWiki,
+      },
     }
   }
 
@@ -287,9 +314,16 @@ export class CloudocConfigStore {
         cacheTtlMinutes: input.feishu.cacheTtlMinutes ?? this.state.feishu.cacheTtlMinutes,
       }
     }
+    if (input.dingtalk) {
+      patch.dingtalk = {
+        cliPath: input.dingtalk.cliPath !== undefined ? input.dingtalk.cliPath.trim() : this.state.dingtalk.cliPath,
+        profile: input.dingtalk.profile !== undefined ? input.dingtalk.profile.trim() : this.state.dingtalk.profile,
+        enableWiki: input.dingtalk.enableWiki ?? this.state.dingtalk.enableWiki,
+      }
+    }
 
     this.state = mergeConfig(this.state, patch)
-    if (input.qqdocs || input.wps || input.feishu) {
+    if (input.qqdocs || input.wps || input.feishu || input.dingtalk) {
       this.state = { ...this.state, lastUpdateReport: undefined }
     }
     this.persist()

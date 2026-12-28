@@ -10,6 +10,7 @@ const PROVIDER_DISPLAY: Record<CloudocProviderId, { zh: string; en: string }> = 
   qqdocs: { zh: '腾讯文档（个人版）', en: 'Tencent Docs (Personal)' },
   wps: { zh: 'WPS 金山文档（个人版）', en: 'WPS KDocs (Personal)' },
   feishu: { zh: '飞书文档（个人版）', en: 'Feishu Docs (Personal)' },
+  dingtalk: { zh: '钉钉文档（企业身份）', en: 'DingTalk Docs (Enterprise)' },
 }
 
 export function getProviderDisplayName(provider: CloudocProviderId): string {
@@ -61,6 +62,26 @@ export function buildGuidedSetupPrompt(
       '2. 若未检测到 `kdocs-cli`，直接调用 `configure_cloudoc({ action: "install_cli", provider: "wps" })` 自动完成安装（无需让我手动复制终端命令）。',
       '3. 安装就绪但尚未登录时，立刻调用 `configure_cloudoc({ action: "login_cli", provider: "wps" })` —— 它会自动在我的系统真实浏览器前台弹出 WPS 扫码登录页并等待我点击授权（调用前简短提示我：浏览器即将弹出，请直接扫码点同意）。',
       '4. 我在浏览器点同意授权后，`login_cli` 会自动返回成功；接着立刻调用 `configure_cloudoc({ action: "test_connection", provider: "wps" })` 试拉个人文档根目录，展示样本标题并宣告完成。',
+    ].join('\n')
+  }
+
+  if (provider === 'dingtalk') {
+    return [
+      `请用最省事的方式帮我完成「dsh-cloudoc」插件的 ${PROVIDER_DISPLAY.dingtalk.zh} 配置${statusHint}。`,
+      '',
+      commonRules,
+      '',
+      '【钉钉特别约束（必须严格遵守）】',
+      '- 本插件仅支持**已加入钉钉企业的用户**，通过官方 `dws` CLI（`dingtalk-workspace-cli`）以企业身份用户态 OAuth 读取文档。',
+      '- **严禁引导我创建新企业或团队**；如果当前账号未加入任何企业，请直接告知我切换已加入企业的钉钉账号。',
+      '- 若登录或读取时提示组织未开启 CLI 权限或不在白名单，请指引我联系当前企业管理员在「钉钉开发者后台（`https://open-dev.dingtalk.com/`）→ 更多 → 基本信息 → CLI 访问管理」开启授权，或切换到其他已授权的企业 Profile。',
+      '- 如我同时属于多个钉钉企业，请通过 `configure_cloudoc({ action: "save_credentials", provider: "dingtalk", dingtalkProfile: "<corpId:userId>" })` 指定插件专用 Profile（仅对本插件生效，不要改动我终端的全局默认 `dws` Profile）。',
+      '',
+      '【执行步骤（仅使用官方 dws CLI + 已有企业身份 OAuth）】',
+      '1. 立刻调用 `configure_cloudoc({ action: "probe", provider: "dingtalk" })` 检查 `dws` 安装状态、登录状态与已登录企业 Profile 列表；若已连接直接执行 `test_connection` 验证并结束。',
+      '2. 若未检测到 `dws` CLI，直接调用 `configure_cloudoc({ action: "install_cli", provider: "dingtalk" })` 自动安装官方 `dingtalk-workspace-cli`。',
+      '3. 安装就绪但尚未登录时，调用 `configure_cloudoc({ action: "login_cli", provider: "dingtalk" })` —— 它会自动在我电脑的可见浏览器前台弹出钉钉 OAuth 登录页，让我选择已有企业完成授权（调用前简短提示我：浏览器即将弹出，请扫码并选择已有企业同意授权）。',
+      '4. 若返回多个企业 Profile，询问我确认要绑定哪个企业并调用 `save_credentials` 保存 `dingtalkProfile`；随后立刻调用 `configure_cloudoc({ action: "test_connection", provider: "dingtalk" })` 试拉目录，展示 2～3 篇文档名并宣告完成。',
     ].join('\n')
   }
 

@@ -32,6 +32,7 @@ export interface CloudocSettingsPageProps {
 const KDOCS_INSTALL_CMD =
   'curl -fsSL https://raw.githubusercontent.com/kdocs-app/kdocs-skill/master/scripts/setup.sh -o /tmp/setup.sh && bash /tmp/setup.sh'
 const LARK_CLI_INSTALL_CMD = 'npm install -g @larksuite/cli@latest'
+const DWS_CLI_INSTALL_CMD = 'npm install -g dingtalk-workspace-cli@latest'
 const LARK_REDIRECT_URI = 'http://localhost:3000/callback'
 
 function statusBadgeStyle(
@@ -253,7 +254,11 @@ function UpdateStrip(props: {
           {info.target}
           {info.currentVersion ? ` (${info.currentVersion})` : ''}
         </span>
-        {info.message && <div style={{ fontSize: 11, opacity: 0.9 }}>{info.message}</div>}
+        {info.message && (
+          <div style={{ fontSize: 11, opacity: 0.9, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+            {info.message}
+          </div>
+        )}
       </div>
       {info.status === 'update_available' && info.canAutoUpgrade && (
         <button
@@ -426,32 +431,34 @@ function AiGuidedSetupPanel(props: {
     <div
       data-testid={`ai-panel-${props.provider}`}
       style={{
+        flex: 1,
+        minHeight: 0,
+        overflowY: 'auto',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        gap: 10,
-        minHeight: 278,
+        gap: 8,
         boxSizing: 'border-box',
-        padding: '11px 12px',
-        borderRadius: 10,
+        padding: '10px 11px',
+        borderRadius: 9,
         background: props.softBg,
         border: `1px solid ${props.borderColor}`,
       }}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--dsh-fg, #1e293b)' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ fontSize: 11.8, fontWeight: 600, color: 'var(--dsh-fg, #1e293b)' }}>
           AI 将在对话中自动带你完成以下流程：
         </div>
         <ol
           style={{
             margin: 0,
-            paddingLeft: 18,
+            paddingLeft: 16,
             display: 'flex',
             flexDirection: 'column',
-            gap: 6,
-            fontSize: 11.8,
+            gap: 4,
+            fontSize: 11.5,
             color: 'var(--dsh-muted, #475569)',
-            lineHeight: 1.5,
+            lineHeight: 1.45,
           }}
         >
           {props.steps.map((step, idx) => (
@@ -459,7 +466,7 @@ function AiGuidedSetupPanel(props: {
           ))}
         </ol>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <button
           type="button"
           data-testid={`ai-setup-${props.provider}-btn`}
@@ -470,15 +477,15 @@ function AiGuidedSetupPanel(props: {
             border: 'none',
             background: props.accent,
             color: '#ffffff',
-            borderRadius: 8,
-            padding: '8px 12px',
-            fontSize: 12.5,
+            borderRadius: 7,
+            padding: '7px 10px',
+            fontSize: 12,
             fontWeight: 700,
             cursor: props.busy ? 'wait' : 'pointer',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 6,
+            gap: 5,
           }}
         >
           <span>✨</span>
@@ -494,7 +501,7 @@ function AiGuidedSetupPanel(props: {
               border: '1px solid var(--dsh-border, #c9d2e0)',
               background: 'var(--dsh-surface, #ffffff)',
               borderRadius: 7,
-              padding: '4px 9px',
+              padding: '4px 8px',
               fontSize: 11.5,
               cursor: 'pointer',
             }}
@@ -516,15 +523,16 @@ function ProbingProviderPanel(props: {
     <div
       data-testid={`probing-panel-${props.provider}`}
       style={{
+        flex: 1,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 10,
-        minHeight: 334,
+        gap: 8,
+        minHeight: 190,
         boxSizing: 'border-box',
-        padding: '20px 14px',
-        borderRadius: 10,
+        padding: '16px 12px',
+        borderRadius: 9,
         background: 'var(--dsh-surface-2, #f8fafc)',
         border: '1px dashed var(--dsh-border, #d8e0ec)',
         textAlign: 'center',
@@ -533,8 +541,8 @@ function ProbingProviderPanel(props: {
       <span
         aria-hidden="true"
         style={{
-          width: 24,
-          height: 24,
+          width: 22,
+          height: 22,
           borderRadius: '50%',
           border: `2.5px solid ${props.accentColor}30`,
           borderTopColor: props.accentColor,
@@ -542,10 +550,10 @@ function ProbingProviderPanel(props: {
           display: 'inline-block',
         }}
       />
-      <div style={{ fontSize: 12.8, fontWeight: 600, color: 'var(--dsh-fg, #0f172a)' }}>
+      <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--dsh-fg, #0f172a)' }}>
         正在探测连接状态…
       </div>
-      <div style={{ fontSize: 11.5, color: 'var(--dsh-muted, #64748b)', lineHeight: 1.5 }}>
+      <div style={{ fontSize: 11.5, color: 'var(--dsh-muted, #64748b)', lineHeight: 1.45 }}>
         正在检查本地凭据与云端连通性，请稍候
       </div>
     </div>
@@ -564,40 +572,42 @@ function ConnectedProviderPanel(props: {
     <div
       data-testid={`connected-panel-${props.provider}`}
       style={{
+        flex: 1,
+        minHeight: 0,
+        overflowY: 'auto',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        gap: 12,
-        minHeight: 334,
+        gap: 8,
         boxSizing: 'border-box',
-        padding: '13px 12px',
-        borderRadius: 10,
+        padding: '10px 11px',
+        borderRadius: 9,
         background: 'rgba(11, 135, 91, 0.05)',
         border: '1px solid rgba(11, 135, 91, 0.25)',
       }}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 8,
+            gap: 6,
             color: '#0b875b',
-            fontSize: 12.8,
+            fontSize: 12.2,
             fontWeight: 700,
           }}
         >
           <span
             style={{
-              width: 20,
-              height: 20,
+              width: 18,
+              height: 18,
               borderRadius: '50%',
               background: '#0b875b',
               color: '#ffffff',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: 11,
+              fontSize: 10.5,
               flexShrink: 0,
             }}
           >
@@ -606,20 +616,20 @@ function ConnectedProviderPanel(props: {
           <span>已完成配置并连接成功</span>
         </div>
 
-        <div style={{ fontSize: 12, color: 'var(--dsh-muted, #475569)', lineHeight: 1.5 }}>
-          现在可以直接在 DeepSeek 对话框中输入 <code>#</code> 检索和引用该平台的个人云文档。
+        <div style={{ fontSize: 11.5, color: 'var(--dsh-muted, #475569)', lineHeight: 1.4 }}>
+          在对话框中输入 <code>#</code> 即可检索和引用该平台云文档。
         </div>
 
         <div
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: 6,
-            padding: '9px 10px',
-            borderRadius: 8,
+            gap: 4,
+            padding: '7px 9px',
+            borderRadius: 7,
             background: 'var(--dsh-surface, #ffffff)',
             border: '1px solid var(--dsh-border, #e2e8f0)',
-            fontSize: 11.8,
+            fontSize: 11.5,
           }}
         >
           {props.details.map((row) => (
@@ -629,7 +639,7 @@ function ConnectedProviderPanel(props: {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 8,
+                gap: 6,
                 minWidth: 0,
               }}
             >
@@ -652,50 +662,47 @@ function ConnectedProviderPanel(props: {
         </div>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            data-testid={`test-${props.provider}-btn`}
-            disabled={props.testing || props.clearing}
-            onClick={props.onTest}
-            style={{
-              flex: 1,
-              border: '1px solid var(--dsh-border, #cbd5e1)',
-              background: 'var(--dsh-surface, #ffffff)',
-              color: 'var(--dsh-fg, #0f172a)',
-              borderRadius: 7,
-              padding: '6px 10px',
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: props.testing ? 'wait' : 'pointer',
-            }}
-          >
-            {props.testing ? '测试中…' : '测试试拉目录'}
-          </button>
-          <button
-            type="button"
-            data-testid={`clear-${props.provider}-btn`}
-            disabled={props.clearing || props.testing}
-            onClick={props.onClear}
-            style={{
-              flex: 1,
-              border: '1px solid rgba(201, 42, 42, 0.35)',
-              background: 'rgba(201, 42, 42, 0.06)',
-              color: '#c92a2a',
-              borderRadius: 7,
-              padding: '6px 10px',
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: props.clearing ? 'wait' : 'pointer',
-            }}
-          >
-            {props.clearing ? '清除中…' : '清除配置并重配'}
-          </button>
-        </div>
-        <div style={{ fontSize: 11, color: 'var(--dsh-muted, #64748b)' }}>
-          如需更换账号或重新授权，点击「清除配置并重配」即可回到配置引导界面。
-        </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          data-testid={`test-${props.provider}-btn`}
+          disabled={props.testing || props.clearing}
+          onClick={props.onTest}
+          style={{
+            flex: 1,
+            border: '1px solid var(--dsh-border, #cbd5e1)',
+            background: 'var(--dsh-surface, #ffffff)',
+            color: 'var(--dsh-fg, #0f172a)',
+            borderRadius: 7,
+            padding: '5px 8px',
+            fontSize: 11.5,
+            fontWeight: 600,
+            whiteSpace: 'nowrap',
+            cursor: props.testing ? 'wait' : 'pointer',
+          }}
+        >
+          {props.testing ? '测试中…' : '测试试拉目录'}
+        </button>
+        <button
+          type="button"
+          data-testid={`clear-${props.provider}-btn`}
+          disabled={props.clearing || props.testing}
+          onClick={props.onClear}
+          style={{
+            flex: 1,
+            border: '1px solid rgba(201, 42, 42, 0.35)',
+            background: 'rgba(201, 42, 42, 0.06)',
+            color: '#c92a2a',
+            borderRadius: 7,
+            padding: '5px 8px',
+            fontSize: 11.5,
+            fontWeight: 600,
+            whiteSpace: 'nowrap',
+            cursor: props.clearing ? 'wait' : 'pointer',
+          }}
+        >
+          {props.clearing ? '清除中…' : '清除配置并重配'}
+        </button>
       </div>
     </div>
   )
@@ -719,10 +726,13 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
   const [feishuAppId, setFeishuAppId] = useState('')
   const [feishuAppSecret, setFeishuAppSecret] = useState('')
   const [feishuEnableWiki, setFeishuEnableWiki] = useState(true)
+  const [dingtalkProfile, setDingtalkProfile] = useState('')
+  const [dingtalkEnableWiki, setDingtalkEnableWiki] = useState(true)
   const [setupModes, setSetupModes] = useState<Record<CloudocProviderId, SetupMethod>>({
     qqdocs: 'ai',
     wps: 'ai',
     feishu: 'ai',
+    dingtalk: 'ai',
   })
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1200,
@@ -751,6 +761,8 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
           setSettings(cfgRes.value)
           setFeishuTransport(cfgRes.value.feishu.transport)
           setFeishuEnableWiki(cfgRes.value.feishu.enableWiki)
+          setDingtalkProfile(cfgRes.value.dingtalk?.profile ?? '')
+          setDingtalkEnableWiki(cfgRes.value.dingtalk?.enableWiki ?? true)
         }
         if (probeRes.status === 'fulfilled') {
           setProbeReport(probeRes.value)
@@ -867,20 +879,76 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
     await refreshAll(false)
   }
 
+  const lockedCardHeight = viewportWidth >= 1340 ? 495 : viewportWidth >= 900 ? 375 : undefined
   const qqStatus = getStatus('qqdocs')
   const wpsStatus = getStatus('wps')
   const feishuStatus = getStatus('feishu')
+  const dingtalkStatus = getStatus('dingtalk')
   const availableUpdatesCount = (updateReport?.updates ?? []).filter((u) => u.hasUpdate).length
   const isInitialProbing = !initialLoadDone && probeReport === null
 
-  const connectedCount = [qqStatus, wpsStatus, feishuStatus].filter((s) => s?.state === 'connected').length
-  const wpsCliInstalled = wpsStatus?.state !== 'missing_cli' && Boolean(wpsStatus?.cliVersion || wpsStatus?.state === 'connected' || wpsStatus?.state === 'unauthenticated')
+  const connectedCount = [qqStatus, wpsStatus, feishuStatus, dingtalkStatus].filter(
+    (s) => s?.state === 'connected',
+  ).length
+  const wpsCliInstalled =
+    wpsStatus?.state !== 'missing_cli' &&
+    Boolean(wpsStatus?.cliVersion || wpsStatus?.state === 'connected' || wpsStatus?.state === 'unauthenticated')
+  const dingtalkCliInstalled =
+    dingtalkStatus?.state !== 'missing_cli' &&
+    Boolean(
+      dingtalkStatus?.cliVersion ||
+        dingtalkStatus?.state === 'connected' ||
+        dingtalkStatus?.state === 'unauthenticated' ||
+        dingtalkStatus?.state === 'error',
+    )
+  const dingtalkProfiles = dingtalkStatus?.profiles ?? []
+
+  const handleDingtalkProfileChange = async (nextProfile: string) => {
+    setDingtalkProfile(nextProfile)
+    setBusyAction('dingtalk:save_profile')
+    try {
+      await props.api.saveCloudocSettings({ dingtalk: { profile: nextProfile } })
+      setNotice(
+        nextProfile
+          ? `已切换钉钉企业 Profile 为 ${nextProfile}（不影响终端默认 dws Profile）`
+          : '已切换为跟随当前终端默认 dws 企业 Profile',
+      )
+      await refreshAll(true)
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const handleDingtalkWikiToggle = async (checked: boolean) => {
+    setDingtalkEnableWiki(checked)
+    await props.api.saveCloudocSettings({ dingtalk: { enableWiki: checked } })
+    setNotice(checked ? '已开启钉钉个人知识库浏览' : '已关闭钉钉个人知识库浏览')
+    await refreshAll(false)
+  }
 
   return (
     <div
-      data-testid="cloudoc-settings-page"
-      style={{ padding: 20, maxWidth: 1120, margin: '0 auto', boxSizing: 'border-box', scrollbarGutter: 'stable' }}
+      data-testid="cloudoc-settings-scroll"
+      style={{
+        flex: '1 1 auto',
+        width: '100%',
+        height: '100%',
+        minHeight: 0,
+        overflowY: 'auto',
+        overflowX: 'hidden',
+        boxSizing: 'border-box',
+        scrollbarGutter: 'stable',
+      }}
     >
+      <div
+        data-testid="cloudoc-settings-page"
+        style={{
+          padding: '14px 18px 20px',
+          maxWidth: viewportWidth >= 1340 ? 1480 : 1120,
+          margin: '0 auto',
+          boxSizing: 'border-box',
+        }}
+      >
       <style>{`@keyframes cloudoc-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } } @keyframes cloudoc-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.95; } }`}</style>
       {/* Header */}
       <div
@@ -889,8 +957,8 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: 12,
-          marginBottom: 14,
+          gap: 10,
+          marginBottom: 10,
         }}
       >
         <div>
@@ -961,21 +1029,21 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
         data-testid="setup-progress-bar"
         style={{
           border: '1px solid var(--dsh-border, #dfe5ee)',
-          borderRadius: 11,
-          padding: '10px 14px',
+          borderRadius: 10,
+          padding: '8px 12px',
           background: 'var(--dsh-surface, #ffffff)',
           display: 'flex',
           alignItems: 'center',
-          gap: 14,
+          gap: 12,
           flexWrap: 'wrap',
-          marginBottom: 14,
-          fontSize: 12.5,
+          marginBottom: 10,
+          fontSize: 12,
         }}
       >
         <strong>
           {isInitialProbing
             ? '我的云文档接入进度：正在探测连接状态…'
-            : `我的云文档接入进度：${connectedCount} / 3 个平台已连接`}
+            : `我的云文档接入进度：${connectedCount} / 4 个平台已连接`}
         </strong>
         <div
           style={{
@@ -990,7 +1058,7 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
           <div
             style={{
               height: '100%',
-              width: isInitialProbing ? '35%' : `${Math.round((connectedCount / 3) * 100)}%`,
+              width: isInitialProbing ? '35%' : `${Math.round((connectedCount / 4) * 100)}%`,
               background: isInitialProbing
                 ? 'linear-gradient(90deg, #93c5fd, #3b5bdb)'
                 : 'linear-gradient(90deg, #1677ff, #0b875b)',
@@ -1014,25 +1082,33 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
         <div
           data-testid="settings-notice"
           style={{
-            marginBottom: 12,
+            marginBottom: 10,
             padding: '8px 12px',
             borderRadius: 8,
             background: 'rgba(59, 91, 219, 0.1)',
             color: '#3b5bdb',
             fontSize: 12.5,
+            lineHeight: 1.45,
+            overflowWrap: 'anywhere',
+            wordBreak: 'break-word',
           }}
         >
           {notice}
         </div>
       )}
 
-      {/* Three Guided Setup Cards */}
+      {/* Four Guided Setup Cards: 4-col single row on wide desktop, compact 2x2 on medium, 1-col on narrow */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: viewportWidth >= 900 ? 'repeat(3, minmax(0, 1fr))' : 'minmax(0, 1fr)',
-          gap: 14,
-          marginBottom: 16,
+          gridTemplateColumns:
+            viewportWidth >= 1340
+              ? 'repeat(4, minmax(0, 1fr))'
+              : viewportWidth >= 900
+                ? 'repeat(2, minmax(0, 1fr))'
+                : 'minmax(0, 1fr)',
+          gap: 11,
+          marginBottom: 8,
           alignItems: 'stretch',
         }}
       >
@@ -1042,13 +1118,15 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
           style={{
             border: '1px solid var(--dsh-border, #dfe5ee)',
             borderTop: '3px solid #1677ff',
-            borderRadius: 12,
-            padding: 15,
+            borderRadius: 11,
+            padding: '12px 13px',
             background: 'var(--dsh-surface, #ffffff)',
             display: 'flex',
             flexDirection: 'column',
-            gap: 10,
+            gap: 8,
             minWidth: 0,
+            ...(lockedCardHeight ? { height: lockedCardHeight } : {}),
+            overflow: 'hidden',
             boxSizing: 'border-box',
           }}
         >
@@ -1068,7 +1146,7 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
               {statusBadgeStyle(qqStatus?.state, probing).label}
             </span>
           </div>
-          <div style={{ fontSize: 12, color: 'var(--dsh-muted, #5d6a7e)', minHeight: 36, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 11.8, color: 'var(--dsh-muted, #5d6a7e)', lineHeight: 1.4, minHeight: 33 }}>
             免企业 · 免安装 CLI · 免建应用（免费约 2,000 次/天）
           </div>
 
@@ -1119,7 +1197,7 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
           ) : (
             <div
               data-testid="manual-panel-qqdocs"
-              style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, minHeight: 278 }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, flex: 1, minHeight: 0, overflowY: 'auto' }}
             >
               <StepRow index={1} done={Boolean(settings?.qqdocs.hasToken)} title="获取个人 MCP Token">
                 <div>用个人 QQ / 微信打开官方授权页生成并复制 Token：</div>
@@ -1213,11 +1291,17 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
               <div
                 data-testid="result-qqdocs"
                 style={{
-                  fontSize: 11.8,
+                  fontSize: 11.5,
+                  lineHeight: 1.45,
                   padding: '6px 9px',
                   borderRadius: 7,
                   background: actionResults.qqdocs.ok ? 'rgba(11, 135, 91, 0.1)' : 'rgba(201, 42, 42, 0.1)',
                   color: actionResults.qqdocs.ok ? '#0b875b' : '#c92a2a',
+                  overflowWrap: 'anywhere',
+                  wordBreak: 'break-word',
+                  maxHeight: 84,
+                  overflowY: 'auto',
+                  boxSizing: 'border-box',
                 }}
               >
                 {actionResults.qqdocs.message}
@@ -1245,13 +1329,15 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
           style={{
             border: '1px solid var(--dsh-border, #dfe5ee)',
             borderTop: '3px solid #e0522b',
-            borderRadius: 12,
-            padding: 15,
+            borderRadius: 11,
+            padding: '12px 13px',
             background: 'var(--dsh-surface, #ffffff)',
             display: 'flex',
             flexDirection: 'column',
-            gap: 10,
+            gap: 8,
             minWidth: 0,
+            ...(lockedCardHeight ? { height: lockedCardHeight } : {}),
+            overflow: 'hidden',
             boxSizing: 'border-box',
           }}
         >
@@ -1271,7 +1357,7 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
               {statusBadgeStyle(wpsStatus?.state, probing).label}
             </span>
           </div>
-          <div style={{ fontSize: 12, color: 'var(--dsh-muted, #5d6a7e)', minHeight: 36, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 11.8, color: 'var(--dsh-muted, #5d6a7e)', lineHeight: 1.4, minHeight: 33 }}>
             免企业 · 官方 <code>kdocs-cli</code>（系统钥匙串 Keychain 存储）
           </div>
 
@@ -1318,7 +1404,7 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
           ) : (
             <div
               data-testid="manual-panel-wps"
-              style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, minHeight: 278 }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, flex: 1, minHeight: 0, overflowY: 'auto' }}
             >
               <StepRow index={1} done={wpsCliInstalled} title="检测 / 安装官方 kdocs-cli">
                 {wpsCliInstalled ? (
@@ -1390,11 +1476,17 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
               <div
                 data-testid="result-wps"
                 style={{
-                  fontSize: 11.8,
+                  fontSize: 11.5,
+                  lineHeight: 1.45,
                   padding: '6px 9px',
                   borderRadius: 7,
                   background: actionResults.wps.ok ? 'rgba(11, 135, 91, 0.1)' : 'rgba(201, 42, 42, 0.1)',
                   color: actionResults.wps.ok ? '#0b875b' : '#c92a2a',
+                  overflowWrap: 'anywhere',
+                  wordBreak: 'break-word',
+                  maxHeight: 84,
+                  overflowY: 'auto',
+                  boxSizing: 'border-box',
                 }}
               >
                 {actionResults.wps.message}
@@ -1419,13 +1511,15 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
           style={{
             border: '1px solid var(--dsh-border, #dfe5ee)',
             borderTop: '3px solid #009c9c',
-            borderRadius: 12,
-            padding: 15,
+            borderRadius: 11,
+            padding: '12px 13px',
             background: 'var(--dsh-surface, #ffffff)',
             display: 'flex',
             flexDirection: 'column',
-            gap: 10,
+            gap: 8,
             minWidth: 0,
+            ...(lockedCardHeight ? { height: lockedCardHeight } : {}),
+            overflow: 'hidden',
             boxSizing: 'border-box',
           }}
         >
@@ -1445,7 +1539,7 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
               {statusBadgeStyle(feishuStatus?.state, probing).label}
             </span>
           </div>
-          <div style={{ fontSize: 12, color: 'var(--dsh-muted, #5d6a7e)', minHeight: 36, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 11.8, color: 'var(--dsh-muted, #5d6a7e)', lineHeight: 1.4, minHeight: 33 }}>
             免营业执照 · 个人自建应用 + <code>user_access_token</code>（15 分钟缓存防限流）
           </div>
 
@@ -1497,7 +1591,7 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
           ) : (
             <div
               data-testid="manual-panel-feishu"
-              style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, minHeight: 278 }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, flex: 1, minHeight: 0, overflowY: 'auto' }}
             >
               <StepRow
                 index={1}
@@ -1652,11 +1746,17 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
               <div
                 data-testid="result-feishu"
                 style={{
-                  fontSize: 11.8,
+                  fontSize: 11.5,
+                  lineHeight: 1.45,
                   padding: '6px 9px',
                   borderRadius: 7,
                   background: actionResults.feishu.ok ? 'rgba(11, 135, 91, 0.1)' : 'rgba(201, 42, 42, 0.1)',
                   color: actionResults.feishu.ok ? '#0b875b' : '#c92a2a',
+                  overflowWrap: 'anywhere',
+                  wordBreak: 'break-word',
+                  maxHeight: 84,
+                  overflowY: 'auto',
+                  boxSizing: 'border-box',
                 }}
               >
                 {actionResults.feishu.message}
@@ -1674,6 +1774,301 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
             />
           </div>
         </div>
+
+        {/* 4. DingTalk Enterprise Docs Guided Card */}
+        <div
+          data-testid="provider-card-dingtalk"
+          style={{
+            border: '1px solid var(--dsh-border, #dfe5ee)',
+            borderTop: '3px solid #0089ff',
+            borderRadius: 11,
+            padding: '12px 13px',
+            background: 'var(--dsh-surface, #ffffff)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            minWidth: 0,
+            ...(lockedCardHeight ? { height: lockedCardHeight } : {}),
+            overflow: 'hidden',
+            boxSizing: 'border-box',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <strong>钉钉文档 · 企业用户</strong>
+            <span
+              data-testid="status-badge-dingtalk"
+              style={{
+                background: statusBadgeStyle(dingtalkStatus?.state, probing).bg,
+                color: statusBadgeStyle(dingtalkStatus?.state, probing).fg,
+                padding: '2px 8px',
+                borderRadius: 999,
+                fontSize: 11.5,
+                fontWeight: 600,
+              }}
+            >
+              {statusBadgeStyle(dingtalkStatus?.state, probing).label}
+            </span>
+          </div>
+          <div style={{ fontSize: 11.8, color: 'var(--dsh-muted, #5d6a7e)', lineHeight: 1.4, minHeight: 33 }}>
+            官方 <code>dws</code> CLI · 仅支持<strong>已加入钉钉企业</strong>的用户（需企业管理员在「CLI 访问管理」开启授权）
+          </div>
+
+          {isInitialProbing ? (
+            <ProbingProviderPanel provider="dingtalk" accentColor="#0089ff" />
+          ) : dingtalkStatus?.state === 'connected' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minHeight: 0, overflowY: 'auto' }}>
+              <ConnectedProviderPanel
+                provider="dingtalk"
+                details={[
+                  { label: '接入方式', value: dingtalkStatus.transport || 'dws CLI (Enterprise User OAuth)' },
+                  { label: '企业账号', value: dingtalkStatus.accountLabel || '钉钉企业用户 (dws)' },
+                  {
+                    label: '当前 Profile',
+                    value: dingtalkProfile || '跟随终端默认 dws Profile',
+                  },
+                  { label: '个人知识库', value: dingtalkEnableWiki ? '已启用' : '未启用' },
+                ]}
+                testing={busyAction === 'dingtalk:test_connection'}
+                clearing={busyAction === 'dingtalk:clear_config'}
+                onTest={() => void handleSetupAction('dingtalk', 'test_connection')}
+                onClear={() => void handleSetupAction('dingtalk', 'clear_config')}
+              />
+
+              <div
+                style={{
+                  border: '1px solid var(--dsh-border, #dfe5ee)',
+                  borderRadius: 9,
+                  padding: '8px 10px',
+                  background: 'var(--dsh-surface-2, #f7f9fc)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  fontSize: 12,
+                }}
+              >
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontWeight: 600 }}>目标企业 Profile（仅对本插件生效，不修改终端默认）：</span>
+                  <select
+                    data-testid="dingtalk-profile-select"
+                    value={dingtalkProfile}
+                    disabled={busyAction === 'dingtalk:save_profile'}
+                    onChange={(e) => void handleDingtalkProfileChange(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '5px 8px',
+                      borderRadius: 7,
+                      border: '1px solid var(--dsh-border, #c9d2e0)',
+                      background: 'var(--dsh-surface, #ffffff)',
+                      color: 'inherit',
+                      fontSize: 12,
+                    }}
+                  >
+                    <option value="">跟随终端默认 dws Profile</option>
+                    {dingtalkProfiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label} ({p.id})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label style={{ fontSize: 11.5 }}>
+                  <input
+                    type="checkbox"
+                    data-testid="dingtalk-wiki-checkbox"
+                    checked={dingtalkEnableWiki}
+                    onChange={(e) => void handleDingtalkWikiToggle(e.target.checked)}
+                  />{' '}
+                  在「我的文档」根目录同时展示个人知识库（<code>myWikiSpace</code>）
+                </label>
+              </div>
+            </div>
+          ) : (
+            <>
+              <SetupMethodTabs
+                provider="dingtalk"
+                mode={setupModes.dingtalk}
+                accentColor="#0089ff"
+                onChange={(mode) => setProviderMode('dingtalk', mode)}
+              />
+
+              {setupModes.dingtalk === 'ai' ? (
+                <AiGuidedSetupPanel
+                  provider="dingtalk"
+                  accent="linear-gradient(90deg, #0089ff, #1677ff)"
+                  softBg="rgba(0, 137, 255, 0.05)"
+                  borderColor="rgba(0, 137, 255, 0.22)"
+                  steps={[
+                    '自动检查并安装官方 dws CLI（dingtalk-workspace-cli）',
+                    '弹出可见浏览器完成已有钉钉企业的用户态 OAuth 授权（不引导新建企业）',
+                    '多企业用户按 --profile 隔离绑定目标企业并试拉全类型文档目录',
+                  ]}
+                  busy={busyAction === 'dingtalk:ai_setup'}
+                  testing={busyAction === 'dingtalk:test_connection'}
+                  onStartAi={() => void handleStartGuidedSetup('dingtalk')}
+                  onTest={() => void handleSetupAction('dingtalk', 'test_connection')}
+                />
+              ) : (
+                <div
+                  data-testid="manual-panel-dingtalk"
+                  style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, flex: 1, minHeight: 0, overflowY: 'auto' }}
+                >
+                  <StepRow index={1} done={dingtalkCliInstalled} title="安装官方 dws CLI">
+                    <CommandInstallLine
+                      text={DWS_CLI_INSTALL_CMD}
+                      testId="install-dingtalk-cli-btn"
+                      busy={busyAction === 'dingtalk:install_cli'}
+                      accent="#0089ff"
+                      onInstall={() => void handleSetupAction('dingtalk', 'install_cli')}
+                    />
+                  </StepRow>
+
+                  <StepRow index={2} done={false} title="授权已有钉钉企业身份">
+                    <div style={{ fontSize: 11.5, color: 'var(--dsh-muted, #5d6a7e)', lineHeight: 1.5 }}>
+                      请使用<strong>已加入企业</strong>的钉钉账号扫码授权；如提示不在 CLI 授权白名单，请联系当前企业管理员在{' '}
+                      <a
+                        href="https://open-dev.dingtalk.com/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: '#0089ff' }}
+                      >
+                        钉钉开发者后台 → CLI 访问管理 ↗
+                      </a>{' '}
+                      中开启权限。
+                    </div>
+
+                    {dingtalkProfiles.length > 0 && (
+                      <select
+                        data-testid="dingtalk-profile-select"
+                        value={dingtalkProfile}
+                        disabled={busyAction === 'dingtalk:save_profile'}
+                        onChange={(e) => void handleDingtalkProfileChange(e.target.value)}
+                        style={{
+                          width: '100%',
+                          padding: '5px 8px',
+                          borderRadius: 7,
+                          border: '1px solid var(--dsh-border, #c9d2e0)',
+                          background: 'var(--dsh-surface, #ffffff)',
+                          color: 'inherit',
+                          fontSize: 12,
+                        }}
+                      >
+                        <option value="">跟随终端默认 dws Profile</option>
+                        {dingtalkProfiles.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label} ({p.id})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    <label style={{ fontSize: 11.5 }}>
+                      <input
+                        type="checkbox"
+                        data-testid="dingtalk-wiki-checkbox"
+                        checked={dingtalkEnableWiki}
+                        onChange={(e) => void handleDingtalkWikiToggle(e.target.checked)}
+                      />{' '}
+                      同时浏览个人知识库（<code>myWikiSpace</code>）
+                    </label>
+
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        data-testid="dingtalk-login-btn"
+                        disabled={busyAction === 'dingtalk:login_cli'}
+                        onClick={() => void handleSetupAction('dingtalk', 'login_cli')}
+                        style={{
+                          border: 'none',
+                          background: '#0089ff',
+                          color: '#fff',
+                          borderRadius: 7,
+                          padding: '5px 11px',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {busyAction === 'dingtalk:login_cli' ? '等待浏览器授权…' : '浏览器登录钉钉（已有企业）'}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="test-dingtalk-btn"
+                        disabled={busyAction === 'dingtalk:test_connection'}
+                        onClick={() => void handleSetupAction('dingtalk', 'test_connection')}
+                        style={{
+                          border: '1px solid var(--dsh-border, #c9d2e0)',
+                          background: 'var(--dsh-surface, #ffffff)',
+                          borderRadius: 7,
+                          padding: '5px 10px',
+                          fontSize: 12,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {busyAction === 'dingtalk:test_connection' ? '测试中…' : '测试试拉目录'}
+                      </button>
+                    </div>
+                  </StepRow>
+                </div>
+              )}
+            </>
+          )}
+
+          <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {dingtalkStatus?.state === 'error' && dingtalkStatus.message && !actionResults.dingtalk && (
+              <div
+                data-testid="error-dingtalk"
+                style={{
+                  fontSize: 11.5,
+                  padding: '6px 9px',
+                  borderRadius: 7,
+                  background: 'rgba(201, 42, 42, 0.1)',
+                  color: '#c92a2a',
+                  lineHeight: 1.45,
+                  overflowWrap: 'anywhere',
+                  wordBreak: 'break-word',
+                  maxHeight: 84,
+                  overflowY: 'auto',
+                  boxSizing: 'border-box',
+                }}
+              >
+                {dingtalkStatus.message}
+              </div>
+            )}
+
+            {actionResults.dingtalk && (
+              <div
+                data-testid="result-dingtalk"
+                style={{
+                  fontSize: 11.5,
+                  padding: '6px 9px',
+                  borderRadius: 7,
+                  background: actionResults.dingtalk.ok ? 'rgba(11, 135, 91, 0.1)' : 'rgba(201, 42, 42, 0.1)',
+                  color: actionResults.dingtalk.ok ? '#0b875b' : '#c92a2a',
+                  lineHeight: 1.45,
+                  overflowWrap: 'anywhere',
+                  wordBreak: 'break-word',
+                  maxHeight: 84,
+                  overflowY: 'auto',
+                  boxSizing: 'border-box',
+                }}
+              >
+                {actionResults.dingtalk.message}
+              </div>
+            )}
+
+            <UpdateStrip
+              info={getUpdate('dingtalk')}
+              busy={busyAction === 'dingtalk:upgrade_cli' || busyAction === 'dingtalk:test_connection'}
+              onUpgrade={async () => {
+                await handleSetupAction('dingtalk', 'upgrade_cli')
+                await refreshUpdates(true)
+              }}
+              onRefreshSchema={() => void handleSetupAction('dingtalk', 'test_connection')}
+            />
+          </div>
+        </div>
+      </div>
       </div>
     </div>
   )

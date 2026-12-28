@@ -134,10 +134,21 @@ describe('Phase 0 — Core Cache, Config, MCP Client, Service, and Tool', () => 
     // Env override works without leaking raw token in public settings
     const envStore = new CloudocConfigStore({
       profileDir: dir,
-      env: { DSH_CLOUDOC_QQDOCS_TOKEN: 'env_override_token_9999' },
+      env: {
+        DSH_CLOUDOC_QQDOCS_TOKEN: 'env_override_token_9999',
+        DSH_CLOUDOC_DINGTALK_PROFILE: 'dingEnvCorp:u99',
+        DSH_CLOUDOC_DINGTALK_CLI_PATH: '/custom/bin/dws',
+      },
     })
     expect(envStore.getEffectiveConfig().qqdocs.token).toBe('env_override_token_9999')
     expect(envStore.getPublicSettings().qqdocs.maskedToken).toBe(maskSecret('env_override_token_9999'))
+    expect(envStore.getEffectiveConfig().dingtalk.profile).toBe('dingEnvCorp:u99')
+    expect(envStore.getEffectiveConfig().dingtalk.cliPath).toBe('/custom/bin/dws')
+    expect(envStore.getPublicSettings().dingtalk).toEqual({
+      cliPath: '/custom/bin/dws',
+      profile: 'dingEnvCorp:u99',
+      enableWiki: true,
+    })
   })
 
   it('retries 429 rate limits and falls back to stale cache when exhausted', async () => {
@@ -290,6 +301,17 @@ describe('Phase 0 — Core Cache, Config, MCP Client, Service, and Tool', () => 
             totalChars: longContent.length,
           }),
         }),
+        makeMockProvider('dingtalk', {
+          readContent: async (req) => ({
+            provider: 'dingtalk',
+            id: req.id,
+            title: '钉钉企业文档',
+            format: 'markdown',
+            content: 'D'.repeat(15_000),
+            truncated: false,
+            totalChars: 15_000,
+          }),
+        }),
       ],
     })
     const tool = createReadCloudocToolDefinition(service)
@@ -308,6 +330,32 @@ describe('Phase 0 — Core Cache, Config, MCP Client, Service, and Tool', () => 
     expect(full.ok).toBe(true)
     expect(full.truncated).toBe(false)
     expect(full.hasMore).toBe(false)
+
+    // DingTalk read_cloudoc works end-to-end (full default + explicit offset/maxChars chunking)
+    const dingFull = (await tool.execute({ provider: 'dingtalk', id: 'ding-node-1' })) as {
+      ok: boolean
+      provider: string
+      content: string
+      truncated: boolean
+      hasMore: boolean
+    }
+    expect(dingFull.ok).toBe(true)
+    expect(dingFull.provider).toBe('dingtalk')
+    expect(dingFull.content.length).toBe(15_000)
+    expect(dingFull.truncated).toBe(false)
+    expect(dingFull.hasMore).toBe(false)
+
+    const dingChunk = (await tool.execute({
+      provider: 'dingtalk',
+      id: 'ding-node-1',
+      offset: 5_000,
+      maxChars: 4_000,
+    })) as { ok: boolean; content: string; truncated: boolean; hasMore: boolean; nextOffset?: number }
+    expect(dingChunk.ok).toBe(true)
+    expect(dingChunk.content.length).toBe(4_000)
+    expect(dingChunk.truncated).toBe(true)
+    expect(dingChunk.hasMore).toBe(true)
+    expect(dingChunk.nextOffset).toBe(9_000)
     expect(full.totalChars).toBe(25_000)
     expect(full.content.length).toBe(25_000)
 
@@ -454,7 +502,11 @@ describe('Phase 0 — Core Cache, Config, MCP Client, Service, and Tool', () => 
         makeMockProvider('qqdocs'),
         makeMockProvider('wps', { installCli, loginCli }),
         makeMockProvider('feishu'),
+        makeMockProvider('dingtalk'),
       ],
+      updateService: {
+        checkAll: vi.fn(async () => ({ updates: [], checkedAt: Date.now(), fromCache: false })),
+      } as never,
       openExternalUrl,
     })
     const tool = createConfigureCloudocToolDefinition(service)
@@ -470,7 +522,18 @@ describe('Phase 0 — Core Cache, Config, MCP Client, Service, and Tool', () => 
       providers: Array<{ provider: string }>
     }
     expect(probeRes.ok).toBe(true)
-    expect(probeRes.providers).toHaveLength(3)
+    expect(probeRes.providers).toHaveLength(4)
+
+    // Save DingTalk enterprise profile (non-intrusive per-plugin profile isolation)
+    const saveDingtalk = (await tool.execute({
+      action: 'save_credentials',
+      provider: 'dingtalk',
+      dingtalkProfile: 'dingCorp1:u100',
+      dingtalkEnableWiki: true,
+    })) as { ok: boolean; settings: { dingtalk: { profile: string; enableWiki: boolean } } }
+    expect(saveDingtalk.ok).toBe(true)
+    expect(saveDingtalk.settings.dingtalk.profile).toBe('dingCorp1:u100')
+    expect(saveDingtalk.settings.dingtalk.enableWiki).toBe(true)
 
     // Save Tencent Docs token (strips accidental Bearer prefix & never leaks raw token)
     const rawToken = 'qq_secret_token_987654321'

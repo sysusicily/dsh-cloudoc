@@ -51,6 +51,12 @@ describe('Automatic Version & Update Detection (WPS / Tencent Docs / Feishu)', (
       if (cmd.includes('lark-cli') && args[0] === '--version') {
         return { stdout: 'lark-cli 1.1.0\n', stderr: '', exitCode: 0 }
       }
+      if (cmd === 'dws' && args[0] === '--version') {
+        return { stdout: 'dws version v1.0.70\n', stderr: '', exitCode: 0 }
+      }
+      if (cmd === 'dws' && args[0] === 'upgrade' && args[1] === '--check') {
+        return { stdout: '当前 v1.0.70，最新发布 1.0.74', stderr: '', exitCode: 0 }
+      }
       return { stdout: '', stderr: '', exitCode: 0 }
     })
 
@@ -74,6 +80,9 @@ describe('Automatic Version & Update Detection (WPS / Tencent Docs / Feishu)', (
       }
       if (url.includes('registry.npmjs.org/@larksuite/cli/latest')) {
         return new Response(JSON.stringify({ version: '1.3.0' }))
+      }
+      if (url.includes('registry.npmjs.org/dingtalk-workspace-cli/latest')) {
+        return new Response(JSON.stringify({ version: '1.0.74' }))
       }
       return new Response('{}', { status: 404 })
     }) as unknown as typeof fetch
@@ -104,6 +113,12 @@ describe('Automatic Version & Update Detection (WPS / Tencent Docs / Feishu)', (
     expect(feishu.currentVersion).toBe('1.1.0')
     expect(feishu.latestVersion).toBe('1.3.0')
     expect(feishu.canAutoUpgrade).toBe(true)
+
+    const dingtalk = first.updates.find((u) => u.provider === 'dingtalk')!
+    expect(dingtalk.status).toBe('update_available')
+    expect(dingtalk.currentVersion).toBe('1.0.70')
+    expect(dingtalk.latestVersion).toBe('1.0.74')
+    expect(dingtalk.canAutoUpgrade).toBe(true)
 
     // Within 24h window -> returns cached report without re-calling network/CLI
     const callsBeforeCache = execMock.mock.calls.length

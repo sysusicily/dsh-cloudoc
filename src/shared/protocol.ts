@@ -2,7 +2,7 @@
  * Shared protocol types and pure helpers for `@sysusicily/dsh-cloudoc`.
  */
 
-export type CloudocProviderId = 'qqdocs' | 'wps' | 'feishu'
+export type CloudocProviderId = 'qqdocs' | 'wps' | 'feishu' | 'dingtalk'
 
 export type CloudocProviderFilter = CloudocProviderId | 'all'
 
@@ -20,7 +20,7 @@ export type CloudocConnectionState =
 
 export type FeishuTransportMode = 'cli' | 'mcp'
 
-export const ALL_PROVIDER_IDS: readonly CloudocProviderId[] = ['qqdocs', 'wps', 'feishu'] as const
+export const ALL_PROVIDER_IDS: readonly CloudocProviderId[] = ['qqdocs', 'wps', 'feishu', 'dingtalk'] as const
 export const MAX_CITATIONS_PER_MESSAGE = 8
 export const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000
 export const DEFAULT_SEARCH_CACHE_TTL_MS = 60 * 1000
@@ -103,11 +103,22 @@ export interface CloudocReadResult {
   warnings?: string[]
 }
 
+export interface CloudocAccountProfile {
+  id: string
+  label: string
+  corpId?: string
+  corpName?: string
+  userId?: string
+  userName?: string
+  isCurrent?: boolean
+}
+
 export interface CloudocProviderStatus {
   provider: CloudocProviderId
   state: CloudocConnectionState
   transport: string
   accountLabel?: string
+  profiles?: CloudocAccountProfile[]
   cliVersion?: string
   quotaHint?: string
   quotaWarning?: boolean
@@ -146,6 +157,11 @@ export interface CloudocPublicSettings {
     enableWiki: boolean
     cacheTtlMinutes: number
   }
+  dingtalk: {
+    cliPath: string
+    profile: string
+    enableWiki: boolean
+  }
 }
 
 export interface CloudocSaveSettingsInput {
@@ -167,6 +183,11 @@ export interface CloudocSaveSettingsInput {
     appSecret?: string
     enableWiki?: boolean
     cacheTtlMinutes?: number
+  }
+  dingtalk?: {
+    cliPath?: string
+    profile?: string
+    enableWiki?: boolean
   }
 }
 

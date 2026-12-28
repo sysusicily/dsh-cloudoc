@@ -2,6 +2,7 @@
  * Host entry point for `@sysusicily/dsh-cloudoc`.
  */
 import type { Context } from '@deepseek-ai/cordis'
+import { DingtalkDwsAdapter } from './adapters/dingtalk-dws.js'
 import { FeishuPersonalAdapter } from './adapters/feishu-personal.js'
 import { QqdocsMcpAdapter } from './adapters/qqdocs-mcp.js'
 import { WpsKdocsAdapter } from './adapters/wps-kdocs.js'
@@ -19,6 +20,7 @@ export function apply(ctx: Context, config?: CloudocRemoteOptions): CloudocRemot
     new QqdocsMcpAdapter({ configStore }),
     new WpsKdocsAdapter({ configStore }),
     new FeishuPersonalAdapter({ configStore }),
+    new DingtalkDwsAdapter({ configStore }),
   ]
   return new CloudocRemote(ctx, {
     ...config,

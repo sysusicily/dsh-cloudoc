@@ -36,6 +36,8 @@ export interface ConfigureCloudocToolArgs {
     feishuAppId?: string;
     feishuAppSecret?: string;
     feishuEnableWiki?: boolean;
+    dingtalkProfile?: string;
+    dingtalkEnableWiki?: boolean;
     force?: boolean;
 }
 export declare function validateReadCloudocArgs(args: unknown): ReadCloudocToolArgs;

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./icon.svg" alt="我的云文档 Logo" width="72" height="72" />
   <h1>我的云文档 (<code>dsh-cloudoc</code>)</h1>
-  <p><strong>在 DeepSeek Harness 输入框打一个 <code>#</code>，直接浏览、搜索、引用并按需读取你的腾讯文档、WPS 金山文档与飞书文档 —— 全程免营业执照。</strong></p>
+  <p><strong>在 DeepSeek Harness 输入框打一个 <code>#</code>，直接浏览、搜索、引用并按需读取你的腾讯文档、WPS 金山文档、飞书文档与钉钉文档（企业身份）。</strong></p>
 
   <p>
     <a href="#-快速开始"><strong>快速开始</strong></a> ·
@@ -20,29 +20,29 @@
 </div>
 
 <div align="center">
-  <img src="./assets/screenshots/zh/01-mention-picker.png" alt="我的云文档 — 输入框 # 唤起三栏云文档检索面板" width="100%" />
+  <img src="./assets/screenshots/zh/01-mention-picker.png" alt="我的云文档 — 输入框打 # 浏览腾讯文档、WPS、飞书与钉钉" width="100%" />
 </div>
 
 ---
 
 ## ✨ 为什么选择 dsh-cloudoc？
 
-每次让 AI 看云文档都要先导出 Markdown、再整篇粘贴进对话框，不仅浪费上下文 Token，原文档一改还得重来。**`dsh-cloudoc`** 彻底解决这个痛点：
+想让 AI 处理云文档时，通常要先把文件下载下来，再上传给 Agent。步骤多，用起来不方便；文档改过之后，还得重新下载、重新上传。用 **`dsh-cloudoc`**，在对话里直接选中云文档就能交给 AI：
 
-- ⚡ **原生 `#` 唤起三栏面板**：在 DSH 输入框直接打 `#`（与内置 `@` 文件引用互不冲突），支持 300ms 防抖搜索、中文输入法 `isComposing` 护栏、目录面包屑钻取与元数据预览，选中即插入可点击打开原文的原生 `ReferenceChip`（单条最多 8 篇）。
-- 🪪 **免营业执照接入三大平台**：个人直接连通 **腾讯文档**（官方远程 HTTP MCP）、**WPS 金山文档**（官方 `kdocs-cli` + 系统钥匙串）与 **飞书文档**（免费团队自建应用 + 官方 `lark-cli`），内置 **AI 一键引导配置**。
-- 💰 **零 Token 浪费（按需读取正文）**：发送时 `agent/pre-step` 仅注入轻量引用元信息，Agent 真正需要内容时才调用 `read_cloudoc`（支持全量或 `offset`/`maxChars` 分段读取）。
-- 🛡️ **本地直连 + 限流与额度保护**：无第三方中转，`0600` 权限本地存储 + `execFile(..., { shell: false })` 防注入；按目录懒加载缓存 + HTTP 429 指数退避 + `stale-while-error` 兜底横幅 + 飞书月度免费额度持久化统计。
+- ⚡ **输入 `#` 就能选文档**：在输入框打 `#`，弹出文档列表。可以搜索、按文件夹浏览，选中后会出现可点击的引用，点一下就能打开原文。一条消息最多引用 8 篇。
+- 🪪 **接入常用云文档**：支持腾讯文档、WPS 金山文档、飞书文档，以及已有企业身份的钉钉文档。管理页里有 AI 引导配置，按提示登录即可。
+- 📄 **需要时再读正文**：发送时只带上文档引用，AI 真正要看内容时再去读取，也可以按段落分段读取。文档改过之后，下次读取就是最新内容。
+- 🛡️ **走官方接口，数据留在本机**：不经过第三方中转。登录信息保存在本地；访问过快时会自动放慢，并提示飞书免费额度用量。
 
 ```mermaid
 flowchart LR
-    C["DSH 输入框输入 #<br/>(与内置 @ 文件引用互不冲突)"] --> P["三栏「我的云文档」面板<br/>快捷视图 · 目录搜索 · 元数据预览"]
-    P --> CH["原生 ReferenceChip<br/>点击打开原文 · 单条最多 8 篇"]
-    CH --> H["agent/pre-step 钩子<br/>仅注入轻量引用元信息"]
-    H --> T["read_cloudoc 按需读取<br/>默认全文，支持 offset / maxChars 分段"]
-    T --> D1["腾讯文档 (官方 HTTP MCP)"]
-    T --> D2["WPS 金山文档 (kdocs-cli)"]
-    T --> D3["飞书文档 (团队应用 + lark-cli)"]
+    C["输入框打 #"] --> P["搜索或浏览云文档"]
+    P --> CH["插入可点击的文档引用"]
+    CH --> T["AI 需要时再读取正文"]
+    T --> D1["腾讯文档"]
+    T --> D2["WPS 金山文档"]
+    T --> D3["飞书文档"]
+    T --> D4["钉钉文档"]
 ```
 
 ---
@@ -50,22 +50,22 @@ flowchart LR
 ## 📸 界面预览
 
 <div align="center">
-  <img src="./assets/screenshots/zh/02-settings-page.png" alt="我的云文档 — 3/3 平台已连接管理页" width="100%" />
-  <p><sub><strong>我的云文档管理页（3 / 3 平台已连接）</strong> —— 腾讯文档、WPS 金山文档与飞书文档均支持 AI 引导或手动配置，自带脱敏展示、一键试拉目录、版本更新检测与飞书免费月度额度统计</sub></p>
+  <img src="./assets/screenshots/zh/02-settings-page.png" alt="我的云文档 — 腾讯文档、WPS 金山文档、飞书文档与钉钉文档管理页" width="100%" />
+  <p><sub><strong>我的云文档管理页</strong> —— 腾讯文档、WPS 金山文档、飞书文档与钉钉文档均支持 AI 引导或手动配置，自带脱敏展示、一键试拉目录、版本更新检测与飞书免费月度额度统计</sub></p>
 </div>
 
 ---
 
 ## 📊 方案对比
 
-| 能力维度 | `dsh-cloudoc` | 手动导出 / 复制粘贴 | 企业级文档连接器 | 全量同步 RAG 方案 |
+| 能力维度 | `dsh-cloudoc` | 下载再上传 | 企业级文档连接器 | 全量同步 RAG 方案 |
 | :--- | :---: | :---: | :---: | :---: |
-| **个人可用（免营业执照）** | ✅ 三大平台均支持 | ✅ | ❌ 常需企业管理员 | ⚠️ OAuth 配置复杂 |
-| **原生 `#` 面板 + 可点击引用 Chip** | ✅ 三栏界面 + 键盘导航 | ❌ 切窗口找链接 | ❌ 只能贴链接或斜杠 | ❌ 盲召回无法精准指代 |
-| **零 Token 浪费（按需读取）** | ✅ 先传轻量引用，按需读正文 | ❌ 整篇粘贴挤爆上下文 | ⚠️ 常整页塞入 Prompt | ⚠️ 切块破坏表格结构 |
-| **内置 AI 一键引导配置** | ✅ Agent 装 CLI + 弹浏览器登录 | — | ❌ 翻几十页开放平台文档 | ❌ 需运维向量库与同步 |
-| **纯本地直连（无第三方中转）** | ✅ 官方 MCP/CLI + 系统钥匙串 | ✅ | ❌ 第三方云中转 | ❌ 外部向量库 |
-| **429 退避与免费额度保护** | ✅ 懒加载缓存 + 兜底横幅 | — | ⚠️ 基础 | ⚠️ 全量拉取极易触顶 |
+| **账号要求** | ✅ 腾讯 / WPS 个人账号；飞书免费团队；钉钉需已有企业身份 | ✅ | ❌ 常需企业管理员 | ⚠️ OAuth 配置复杂 |
+| **输入 `#` 选文档 + 可点击引用** | ✅ 搜索、按文件夹浏览、键盘操作 | ❌ 切窗口找链接 | ❌ 只能贴链接或斜杠 | ❌ 盲召回无法精准指代 |
+| **需要时再读正文** | ✅ 先带上引用，需要时再读 | ❌ 整文件上传 | ⚠️ 常整页塞入对话 | ⚠️ 切块破坏表格结构 |
+| **内置 AI 引导配置** | ✅ Agent 协助安装并打开登录 | — | ❌ 翻几十页开放平台文档 | ❌ 需运维向量库与同步 |
+| **官方接口，数据留在本机** | ✅ 官方 MCP/CLI，登录信息留在本机 | ✅ | ❌ 第三方云中转 | ❌ 外部向量库 |
+| **访问过快与额度提示** | ✅ 自动放慢，并提示飞书免费额度 | — | ⚠️ 基础 | ⚠️ 全量拉取极易触顶 |
 
 ---
 
@@ -87,7 +87,7 @@ dsh web
 ### 方式 2：DSH 图形界面零命令行安装
 1. 在 DSH 左侧栏点击 **插件 → 添加插件**。
 2. 粘贴 `https://github.com/sysusicily/dsh-cloudoc` 并点击 **安装**。
-3. 打开左侧栏 **我的云文档**，按提示一键接入腾讯文档、WPS 或飞书文档。
+3. 打开左侧栏 **我的云文档**，按提示接入腾讯文档、WPS、飞书或钉钉文档。
 
 ### 方式 3：从源码本地安装
 ```bash
@@ -99,23 +99,24 @@ dsh plugin --profile web add "$(pwd)"
 
 ---
 
-## 🔗 三大云文档平台接入
+## 🔗 四大云文档平台接入
 
-打开左侧栏 **我的云文档** 可见 `X / 3` 接入进度，每个平台均可走 **AI 一键引导配置** 或手动完成：
+打开左侧栏 **我的云文档** 可见 `X / 4` 接入进度，每个平台均可走 **AI 一键引导配置** 或手动完成：
 
-| 平台 | 官方方案 | 免营业执照 | 接入方式 | 环境变量（可选） |
+| 平台 | 官方方案 | 账号前置条件 | 接入方式 | 环境变量（可选） |
 | :--- | :--- | :---: | :--- | :--- |
-| **腾讯文档** | 官方远程 HTTP MCP（`https://docs.qq.com/openapi/mcp`） | ✅ | 打开 [官方 MCP 授权页](https://docs.qq.com/open/auth/mcp.html) 用个人 QQ/微信生成 Token，填入管理页保存（Header 用原始 Token，无需 `Bearer` 前缀） | `DSH_CLOUDOC_QQDOCS_TOKEN`、`TENCENT_DOCS_TOKEN` |
-| **WPS 金山文档** | 官方 `kdocs-cli`（系统钥匙串 Keychain） | ✅ | 管理页一键安装 `kdocs-cli`，再点击「浏览器登录 WPS」完成授权 | —（自动复用系统钥匙串） |
-| **飞书文档** | 免费团队自建应用 + 官方 `lark-cli`（`user_access_token`） | ✅ | 先切换到免费「企业/团队」身份（纯个人版会被策略拦截），在 [飞书开放平台](https://open.feishu.cn/app) 建自建应用，配回调 `http://localhost:3000/callback`，开通 `drive:drive:readonly`（可选 `wiki:wiki:readonly`、`search:docs:read`）并发布；管理页填 `App ID / Secret` 后点「浏览器登录飞书」 | `DSH_CLOUDOC_FEISHU_APP_ID`、`DSH_CLOUDOC_FEISHU_APP_SECRET` |
+| **腾讯文档** | 官方远程 HTTP MCP（`https://docs.qq.com/openapi/mcp`） | 个人账号（免执照） | 打开 [官方 MCP 授权页](https://docs.qq.com/open/auth/mcp.html) 用个人 QQ/微信生成 Token，填入管理页保存（Header 用原始 Token，无需 `Bearer` 前缀） | `DSH_CLOUDOC_QQDOCS_TOKEN`、`TENCENT_DOCS_TOKEN` |
+| **WPS 金山文档** | 官方 `kdocs-cli`（系统钥匙串 Keychain） | 个人账号（免执照） | 管理页一键安装 `kdocs-cli`，再点击「浏览器登录 WPS」完成授权 | —（自动复用系统钥匙串） |
+| **飞书文档** | 免费团队自建应用 + 官方 `lark-cli`（`user_access_token`） | 免费 1 人团队 | 先切换到免费「企业/团队」身份（纯个人版会被策略拦截），在 [飞书开放平台](https://open.feishu.cn/app) 建自建应用，配回调 `http://localhost:3000/callback`，开通 `drive:drive:readonly`（可选 `wiki:wiki:readonly`、`search:docs:read`）并发布；管理页填 `App ID / Secret` 后点「浏览器登录飞书」 | `DSH_CLOUDOC_FEISHU_APP_ID`、`DSH_CLOUDOC_FEISHU_APP_SECRET` |
+| **钉钉文档** | 官方 `dws` CLI（`dingtalk-workspace-cli`，用户态 OAuth） | 已有钉钉企业身份 | 仅支持已加入钉钉企业的用户（不引导新建企业），需企业管理员在 [钉钉开发者后台](https://open-dev.dingtalk.com/) 开启「CLI 访问管理」。管理页一键安装 `dws` → 浏览器登录选择已有企业 → 支持下拉切换目标企业 `--profile <corpId:userId>`（不影响终端默认 Profile），支持在线文档 `.adoc`、在线表格 `.axls`、AI 表格 `.able`、脑图 `.amind`、白板 `.adraw` 及钉盘文本/OOXML 文件全类型读取。 | `DSH_CLOUDOC_DINGTALK_PROFILE`、`DSH_CLOUDOC_DINGTALK_CLI_PATH` |
 
 ---
 
 ## 🔒 隐私安全与项目架构
 
-- **零硬编码密钥**：凭据默认存在 `~/.dsh/plugins/dsh-cloudoc/dsh-cloudoc.json`（或 `<profileDir>/dsh-cloudoc/dsh-cloudoc.json`，权限 `0600`）；前端 RPC 与日志仅返回脱敏摘要；WPS 直接复用系统 Keychain。
-- **防命令注入**：所有本地 CLI 均通过 `execFile(..., { shell: false })` 参数数组调用。
-- **响应式与无障碍**：`< 680px` 自动折叠辅助栏，完整 ARIA 语义与键盘导航（`↑` `↓` `Enter` `←` `Esc`）。
+- **登录信息留在本机**：Token 和 App Secret 默认存在 `~/.dsh/plugins/dsh-cloudoc/dsh-cloudoc.json`（或 `<profileDir>/dsh-cloudoc/dsh-cloudoc.json`，权限 `0600`）。页面和日志只显示脱敏摘要。WPS 与钉钉复用本机官方 CLI 的登录状态。
+- **本地命令更安全**：本地 CLI 通过 `execFile(..., { shell: false })` 按参数列表调用。
+- **键盘和小屏幕**：文档列表支持 `↑` `↓` `Enter` `←` `Esc`，窗口窄于 `680px` 时会收起辅助区域。
 
 <details>
 <summary><strong>🏗️ 目录结构、本地开发、卸载与发布指南</strong></summary>
@@ -124,8 +125,8 @@ dsh plugin --profile web add "$(pwd)"
 dsh-cloudoc/
 ├── src/
 │   ├── shared/protocol.ts             # 统一 CloudocNode / Citation / RPC / Settings 与脱敏工具
-│   ├── host/                          # Cordis 入口、RPC、多平台路由、TTL 缓存、0600 配置、MCP 客户端、钩子、工具与 3 平台适配器
-│   └── shell/                         # 原生 `#` 监听、三栏面板、AI 引导/手动配置页与双语文案
+│   ├── host/                          # Cordis 入口、RPC、多平台路由、TTL 缓存、0600 配置、MCP 客户端、钩子、工具与 4 平台适配器
+│   └── shell/                         # 原生 `#` 监听、文档选择面板、AI 引导/手动配置页与双语文案
 ├── tests/                             # Vitest 单元测试与 happy-dom UI 测试
 └── scripts/                           # build.mjs、dev-web.sh 与 publish-dsh-market.sh
 ```
@@ -151,8 +152,8 @@ pnpm run publish:dsh-market
 
 ## 🗺️ 路线图
 
-- [x] 腾讯文档、WPS 金山文档与飞书文档个人免执照接入
-- [x] 原生 `#` 三栏检索面板、键盘导航与可点击 `ReferenceChip`
+- [x] 腾讯文档、WPS 金山文档、飞书文档与钉钉文档（已有企业用户 `dws` CLI）接入
+- [x] 原生 `#` 文档选择面板、键盘导航与可点击引用
 - [x] 内置 AI 引导配置（`configure_cloudoc`）与按需正文读取（`read_cloudoc`）
 - [ ] 可选接入 Google Docs / Notion 个人连接器
 - [ ] 电子表格按区域精准引用与预览
@@ -180,5 +181,5 @@ pnpm run publish:dsh-market
 ---
 
 <div align="center">
-  如果 <strong>dsh-cloudoc</strong> 帮你省下了来回导出文档的时间，欢迎点一颗 ⭐️ Star 支持一下！
+  如果 <strong>dsh-cloudoc</strong> 帮你省下了下载再上传的时间，欢迎点一颗 ⭐️ Star 支持一下！
 </div>

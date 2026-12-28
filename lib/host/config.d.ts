@@ -29,6 +29,11 @@ export interface CloudocStoredConfig {
         enableWiki: boolean;
         cacheTtlMinutes: number;
     };
+    dingtalk: {
+        cliPath: string;
+        profile: string;
+        enableWiki: boolean;
+    };
     feishuQuota: {
         month: string;
         calls: number;

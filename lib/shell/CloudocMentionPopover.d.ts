@@ -32,6 +32,7 @@ export interface CloudocMentionPopoverProps {
     onOpenSettings?: () => void;
     t?: Translator;
 }
+export declare function isDrillableContainer(node: Pick<CloudocNode, 'kind' | 'driveId'>): boolean;
 export declare function getOptionElementId(listboxId: string, index: number): string;
 export declare function CloudocMentionPopover(props: CloudocMentionPopoverProps): ReactElement | null;
 //# sourceMappingURL=CloudocMentionPopover.d.ts.map

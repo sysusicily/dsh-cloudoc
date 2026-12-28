@@ -86,6 +86,8 @@ export interface ConfigureCloudocToolArgs {
   feishuAppId?: string
   feishuAppSecret?: string
   feishuEnableWiki?: boolean
+  dingtalkProfile?: string
+  dingtalkEnableWiki?: boolean
   force?: boolean
 }
 
@@ -149,6 +151,8 @@ export function validateConfigureCloudocArgs(args: unknown): ConfigureCloudocToo
     feishuAppId: trimOpt(obj.feishuAppId),
     feishuAppSecret: trimOpt(obj.feishuAppSecret),
     feishuEnableWiki: typeof obj.feishuEnableWiki === 'boolean' ? obj.feishuEnableWiki : undefined,
+    dingtalkProfile: typeof obj.dingtalkProfile === 'string' ? obj.dingtalkProfile.trim() : undefined,
+    dingtalkEnableWiki: typeof obj.dingtalkEnableWiki === 'boolean' ? obj.dingtalkEnableWiki : undefined,
     force: typeof obj.force === 'boolean' ? obj.force : undefined,
   }
 }
@@ -157,7 +161,7 @@ export function createReadCloudocToolDefinition(service: CloudocService): HostTo
   return {
     name: 'read_cloudoc',
     description:
-      'Read the full Markdown or plain-text content of a personal cloud document referenced by the user via # cloud-doc mention (Tencent Docs `qqdocs`, WPS KDocs `wps`, or Feishu Docs `feishu`). Returns full untruncated content by default so the agent can process or chunk it as needed; optionally accepts `offset` and `maxChars` for explicit segmented reading.',
+      'Read the full Markdown or plain-text content of a cloud document referenced by the user via # cloud-doc mention (Tencent Docs `qqdocs`, WPS KDocs `wps`, Feishu Docs `feishu`, or DingTalk Docs `dingtalk`). Returns full untruncated content by default so the agent can process or chunk it as needed; optionally accepts `offset` and `maxChars` for explicit segmented reading.',
     parameters: {
       type: 'object',
       properties: {
@@ -227,7 +231,7 @@ export function createConfigureCloudocToolDefinition(service: CloudocService): H
   return {
     name: 'configure_cloudoc',
     description:
-      'Inspect, save local (0600) personal credentials, install/upgrade/login official CLIs, and verify personal cloud document connectivity for dsh-cloudoc (Tencent Docs `qqdocs`, WPS KDocs `wps`, Feishu Docs `feishu`). Never returns raw secrets.',
+      'Inspect, save local (0600) credentials/profile settings, install/upgrade/login official CLIs, and verify cloud document connectivity for dsh-cloudoc (Tencent Docs `qqdocs`, WPS KDocs `wps`, Feishu Docs `feishu`, DingTalk Docs `dingtalk` for existing enterprise users via `dws` CLI). Never returns raw secrets and never guides users to create a new DingTalk enterprise.',
     parameters: {
       type: 'object',
       properties: {
@@ -235,7 +239,7 @@ export function createConfigureCloudocToolDefinition(service: CloudocService): H
           type: 'string',
           enum: [...CONFIGURE_ACTIONS],
           description:
-            'Setup action: `probe` checks live connection status, `open_auth_page` pops open the official auth page in the user\'s real visible system browser (for qqdocs/feishu), `save_credentials` persists local 0600 credentials, `install_cli` installs official CLI (WPS kdocs-cli / Feishu lark-cli), `login_cli` launches official CLI browser OAuth in the user\'s visible browser, `upgrade_cli` upgrades CLI, `test_connection` verifies live directory listing.',
+            'Setup action: `probe` checks live connection status, `open_auth_page` pops open the official auth page in the user\'s real visible system browser (for qqdocs/feishu), `save_credentials` persists local 0600 settings/credentials, `install_cli` installs official CLI (WPS kdocs-cli / Feishu lark-cli / DingTalk dws), `login_cli` launches official CLI browser OAuth in the user\'s visible browser, `upgrade_cli` upgrades CLI, `test_connection` verifies live directory listing.',
         },
         provider: {
           type: 'string',
@@ -257,6 +261,14 @@ export function createConfigureCloudocToolDefinition(service: CloudocService): H
         feishuEnableWiki: {
           type: 'boolean',
           description: 'Optional toggle to also browse Feishu Wiki spaces (requires `wiki:wiki.readonly`).',
+        },
+        dingtalkProfile: {
+          type: 'string',
+          description: 'Optional DingTalk enterprise profile (`corpId:userId`, or empty string to follow dws default) forwarded per command without mutating global dws profile. Used with action=`save_credentials`, provider=`dingtalk`.',
+        },
+        dingtalkEnableWiki: {
+          type: 'boolean',
+          description: 'Optional toggle to include personal DingTalk Wiki space (`myWikiSpace`) in `my_docs` root.',
         },
         force: {
           type: 'boolean',
@@ -311,6 +323,31 @@ export function createConfigureCloudocToolDefinition(service: CloudocService): H
             status: verification.status,
             sampleCount: verification.sampleCount,
             sampleTitles: verification.sampleTitles,
+            settings,
+          })
+        }
+        if (provider === 'dingtalk') {
+          if (parsed.dingtalkProfile === undefined && parsed.dingtalkEnableWiki === undefined) {
+            throw new Error(
+              'configure_cloudoc save_credentials for `dingtalk` requires `dingtalkProfile` or `dingtalkEnableWiki`.',
+            )
+          }
+          const settings = service.saveSettings({
+            dingtalk: {
+              ...(parsed.dingtalkProfile !== undefined ? { profile: parsed.dingtalkProfile } : {}),
+              ...(parsed.dingtalkEnableWiki !== undefined ? { enableWiki: parsed.dingtalkEnableWiki } : {}),
+            },
+          })
+          const report = await service.probeAll(true)
+          const status = report.providers.find((item) => item.provider === 'dingtalk')
+          return toLosslessJsonObject({
+            ok: true,
+            action: 'save_credentials',
+            provider: 'dingtalk',
+            message: settings.dingtalk.profile
+              ? `已切换钉钉企业 Profile 为 ${settings.dingtalk.profile}（仅对本插件生效，不影响终端默认 dws Profile）。`
+              : '已更新钉钉配置（跟随当前终端默认 dws 企业 Profile）。',
+            status,
             settings,
           })
         }

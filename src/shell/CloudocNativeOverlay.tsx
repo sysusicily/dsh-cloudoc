@@ -10,7 +10,7 @@ import {
   type CloudocView,
 } from '../shared/protocol.js'
 import { detectHashTrigger } from './CloudocComposerBar.js'
-import { CloudocMentionPopover, type BreadcrumbItem } from './CloudocMentionPopover.js'
+import { CloudocMentionPopover, isDrillableContainer, type BreadcrumbItem } from './CloudocMentionPopover.js'
 import { defaultTranslator, type Translator } from './i18n.js'
 import type { CloudocApi } from './remote.js'
 
@@ -226,7 +226,7 @@ const LAST_PLATFORM_STORAGE_KEY = 'dsh-cloudoc:last-platform'
 function loadInitialPlatform(): CloudocProviderFilter {
   try {
     const saved = typeof window !== 'undefined' ? window.localStorage?.getItem(LAST_PLATFORM_STORAGE_KEY) : null
-    if (saved === 'qqdocs' || saved === 'wps' || saved === 'feishu') return saved
+    if (saved === 'qqdocs' || saved === 'wps' || saved === 'feishu' || saved === 'dingtalk') return saved
   } catch {
     // Ignore storage access errors
   }
@@ -293,7 +293,7 @@ export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactEle
 
   const handleSelectNode = useCallback(
     (node: CloudocNode) => {
-      if (node.kind === 'folder') {
+      if (isDrillableContainer(node)) {
         setBreadcrumbs((prev) => [...prev, { id: node.id, title: node.title, driveId: node.driveId }])
         setActiveIndex(0)
         setRefreshTick(0)

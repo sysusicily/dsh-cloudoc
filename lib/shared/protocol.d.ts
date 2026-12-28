@@ -1,7 +1,7 @@
 /**
  * Shared protocol types and pure helpers for `@sysusicily/dsh-cloudoc`.
  */
-export type CloudocProviderId = 'qqdocs' | 'wps' | 'feishu';
+export type CloudocProviderId = 'qqdocs' | 'wps' | 'feishu' | 'dingtalk';
 export type CloudocProviderFilter = CloudocProviderId | 'all';
 export type CloudocView = 'my_docs' | 'recent' | 'starred' | 'shared';
 export type CloudocNodeKind = 'folder' | 'doc' | 'sheet' | 'slide' | 'wiki' | 'other';
@@ -81,11 +81,21 @@ export interface CloudocReadResult {
     hasMore?: boolean;
     warnings?: string[];
 }
+export interface CloudocAccountProfile {
+    id: string;
+    label: string;
+    corpId?: string;
+    corpName?: string;
+    userId?: string;
+    userName?: string;
+    isCurrent?: boolean;
+}
 export interface CloudocProviderStatus {
     provider: CloudocProviderId;
     state: CloudocConnectionState;
     transport: string;
     accountLabel?: string;
+    profiles?: CloudocAccountProfile[];
     cliVersion?: string;
     quotaHint?: string;
     quotaWarning?: boolean;
@@ -122,6 +132,11 @@ export interface CloudocPublicSettings {
         enableWiki: boolean;
         cacheTtlMinutes: number;
     };
+    dingtalk: {
+        cliPath: string;
+        profile: string;
+        enableWiki: boolean;
+    };
 }
 export interface CloudocSaveSettingsInput {
     showComposerBar?: boolean;
@@ -142,6 +157,11 @@ export interface CloudocSaveSettingsInput {
         appSecret?: string;
         enableWiki?: boolean;
         cacheTtlMinutes?: number;
+    };
+    dingtalk?: {
+        cliPath?: string;
+        profile?: string;
+        enableWiki?: boolean;
     };
 }
 export interface ClearCacheResult {

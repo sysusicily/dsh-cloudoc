@@ -12,6 +12,7 @@ import {
 import {
   CloudocMentionPopover,
   getOptionElementId,
+  isDrillableContainer,
   type BreadcrumbItem,
 } from './CloudocMentionPopover.js'
 import { defaultTranslator, type Translator } from './i18n.js'
@@ -162,7 +163,7 @@ export function CloudocComposerBar(props: CloudocComposerBarProps): ReactElement
 
   const handleSelectNode = useCallback(
     (node: CloudocNode) => {
-      if (node.kind === 'folder') {
+      if (isDrillableContainer(node)) {
         setBreadcrumbs((prev) => [...prev, { id: node.id, title: node.title, driveId: node.driveId }])
         setActiveIndex(0)
         setRefreshTick(0)
