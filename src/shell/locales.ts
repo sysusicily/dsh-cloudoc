@@ -1,8 +1,8 @@
 export const NS = 'dsh-cloudoc' as const
 
 export const zh = {
-  panel: '个人云文档',
-  title: '个人云文档连接器',
+  panel: '我的云文档',
+  title: '我的云文档',
   subtitle: '所有 Token / App Secret 仅保存在本地（0600 或系统钥匙串），前端仅展示脱敏摘要。',
   triggerButton: '# 云文档',
   placeholder: '输入 #关键词 搜索云文档（如 #周报），或点击左侧按钮浏览目录…',
@@ -44,8 +44,8 @@ export const zh = {
 export type LocaleKey = keyof typeof zh
 
 export const en: Record<LocaleKey, string> = {
-  panel: 'Personal Cloud Docs',
-  title: 'Personal Cloud Document Connector',
+  panel: 'My Cloud Docs',
+  title: 'My Cloud Docs',
   subtitle: 'Tokens and App Secrets stay local (0600 file or OS Keychain); UI only renders redacted summaries.',
   triggerButton: '# Cloud Docs',
   placeholder: 'Type #query to search cloud docs (e.g. #weekly), or click # Cloud Docs to browse…',

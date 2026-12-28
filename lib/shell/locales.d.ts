@@ -1,7 +1,7 @@
 export declare const NS: "dsh-cloudoc";
 export declare const zh: {
-    readonly panel: "个人云文档";
-    readonly title: "个人云文档连接器";
+    readonly panel: "我的云文档";
+    readonly title: "我的云文档";
     readonly subtitle: "所有 Token / App Secret 仅保存在本地（0600 或系统钥匙串），前端仅展示脱敏摘要。";
     readonly triggerButton: "# 云文档";
     readonly placeholder: "输入 #关键词 搜索云文档（如 #周报），或点击左侧按钮浏览目录…";

@@ -145,4 +145,98 @@ describe('Phase 1 — QqdocsMcpAdapter', () => {
     expect(status.state).toBe('unauthenticated')
     expect(status.actionUrl).toBe(QQDOCS_MCP_AUTH_URL)
   })
+
+  it('prefers real Tencent Docs manage.folder_list / manage.recent_online_file / manage.search_file over query_space_node', async () => {
+    const calledTools: Array<{ name?: string; args?: Record<string, unknown> }> = []
+    const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        id: number
+        method: string
+        params?: { name?: string; arguments?: Record<string, unknown> }
+      }
+      if (body.method === 'initialize') {
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: {} }))
+      }
+      if (body.method === 'tools/list') {
+        return new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: body.id,
+            result: {
+              tools: [
+                { name: 'query_space_node' },
+                { name: 'manage.folder_list' },
+                { name: 'manage.recent_online_file' },
+                { name: 'manage.search_file' },
+                { name: 'smartcanvas.read' },
+              ],
+            },
+          }),
+        )
+      }
+      if (body.method === 'tools/call') {
+        calledTools.push({ name: body.params?.name, args: body.params?.arguments })
+        if (body.params?.name === 'manage.folder_list') {
+          return new Response(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: body.id,
+              result: {
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({
+                      list: [
+                        { id: 'fld_a', title: '工作文件夹', is_folder: true, modify_time: '1675489796103' },
+                        {
+                          id: 'pdf_1',
+                          title: '说明.pdf',
+                          is_folder: false,
+                          ext: 'pdf',
+                          url: 'https://docs.qq.com/pdf/1',
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            }),
+          )
+        }
+        if (body.params?.name === 'manage.recent_online_file') {
+          return new Response(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: body.id,
+              result: {
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({
+                      files: [{ file_id: 'rec_1', file_name: '最近表格', file_url: 'https://docs.qq.com/sheet/1' }],
+                    }),
+                  },
+                ],
+              },
+            }),
+          )
+        }
+      }
+      return new Response('Not found', { status: 404 })
+    }) as unknown as typeof fetch
+
+    const adapter = new QqdocsMcpAdapter({
+      configStore: makeStore('live_qq_token'),
+      fetchImpl: mockFetch,
+    })
+
+    const root = await adapter.listChildren({ parentId: null, view: 'my_docs' })
+    expect(calledTools[0]).toEqual({ name: 'manage.folder_list', args: { folder_id: '', start: 0 } })
+    expect(root.items[0]).toMatchObject({ id: 'fld_a', kind: 'folder', title: '工作文件夹' })
+    expect(root.items[1]).toMatchObject({ id: 'pdf_1', kind: 'doc', url: 'https://docs.qq.com/pdf/1' })
+
+    const recent = await adapter.listChildren({ parentId: null, view: 'recent' })
+    expect(calledTools[1]).toEqual({ name: 'manage.recent_online_file', args: { num: 1, count: 20, order_by: 0 } })
+    expect(recent.items[0]).toMatchObject({ id: 'rec_1', title: '最近表格', url: 'https://docs.qq.com/sheet/1' })
+  })
 })

@@ -11,6 +11,7 @@ export interface CloudocMentionPopoverProps {
     listboxId: string;
     items: CloudocNode[];
     loading: boolean;
+    refreshing?: boolean;
     stale: boolean;
     cachedAt?: number;
     providerErrors: CloudocProviderError[];

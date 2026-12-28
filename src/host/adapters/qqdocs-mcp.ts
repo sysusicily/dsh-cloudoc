@@ -26,15 +26,17 @@ export interface QqdocsMcpAdapterOptions {
 
 interface DiscoveredTools {
   listTool: string
+  recentTool?: string
   searchTool: string
   readTool: string
   rawNames: string[]
 }
 
 const DEFAULT_TOOLS: DiscoveredTools = {
-  listTool: 'query_space_node',
-  searchTool: 'search_space_file',
-  readTool: 'get_smartcanvas_content',
+  listTool: 'manage.folder_list',
+  recentTool: 'manage.recent_online_file',
+  searchTool: 'manage.search_file',
+  readTool: 'smartcanvas.read',
   rawNames: [],
 }
 
@@ -50,14 +52,28 @@ function pickTool(tools: McpToolDescriptor[], candidates: string[], fallback: st
   return fallback
 }
 
-function mapQqdocsKind(rawType: unknown, title: string): CloudocNodeKind {
+function mapQqdocsKind(rawType: unknown, title: string, url?: string): CloudocNodeKind {
   const s = String(rawType ?? '').toLowerCase()
   const lowerTitle = title.toLowerCase()
+  const lowerUrl = (url ?? '').toLowerCase()
   if (s.includes('folder') || s.includes('dir') || s === '0') return 'folder'
-  if (s.includes('sheet') || s.includes('excel') || lowerTitle.endsWith('.xlsx')) return 'sheet'
-  if (s.includes('slide') || s.includes('ppt') || lowerTitle.endsWith('.pptx')) return 'slide'
+  if (s.includes('sheet') || s.includes('excel') || lowerTitle.endsWith('.xlsx') || lowerUrl.includes('/sheet/')) {
+    return 'sheet'
+  }
+  if (s.includes('slide') || s.includes('ppt') || lowerTitle.endsWith('.pptx') || lowerUrl.includes('/slide/')) {
+    return 'slide'
+  }
   if (s.includes('wiki') || s.includes('space')) return 'wiki'
-  if (s.includes('doc') || s.includes('canvas') || s.includes('word') || s.includes('mind') || s.includes('pdf')) {
+  if (
+    s.includes('doc') ||
+    s.includes('canvas') ||
+    s.includes('word') ||
+    s.includes('mind') ||
+    s.includes('pdf') ||
+    lowerUrl.includes('/doc/') ||
+    lowerUrl.includes('/pdf/') ||
+    lowerUrl.includes('/form/')
+  ) {
     return 'doc'
   }
   return 'other'
@@ -101,10 +117,14 @@ function normalizeQqdocsNode(row: Record<string, unknown>, fallbackParentId: str
 
   const titleRaw = row.title ?? row.name ?? row.fileName ?? row.file_name ?? id
   const title = String(titleRaw).trim() || id
-  const kind = mapQqdocsKind(row.type ?? row.fileType ?? row.file_type ?? row.nodeType ?? row.extension, title)
+  const urlRaw = row.url ?? row.file_url ?? row.fileUrl ?? row.link ?? row.docUrl ?? row.shareUrl
+  const url = typeof urlRaw === 'string' && urlRaw.length > 0 ? urlRaw : undefined
+  const isFolder = row.is_folder === true || row.isFolder === true
+  const kind: CloudocNodeKind = isFolder
+    ? 'folder'
+    : mapQqdocsKind(row.type ?? row.fileType ?? row.file_type ?? row.nodeType ?? row.ext ?? row.extension, title, url)
   const parentRaw = row.parentId ?? row.parent_id ?? fallbackParentId
   const parentId = typeof parentRaw === 'string' && parentRaw.trim().length > 0 ? parentRaw.trim() : null
-  const urlRaw = row.url ?? row.link ?? row.docUrl ?? row.shareUrl
   const pathRaw = row.pathLabel ?? row.pathName ?? row.path_name ?? row.path
 
   return {
@@ -113,8 +133,10 @@ function normalizeQqdocsNode(row: Record<string, unknown>, fallbackParentId: str
     parentId,
     kind,
     title,
-    url: typeof urlRaw === 'string' && urlRaw.length > 0 ? urlRaw : undefined,
-    updatedAt: parseTimestamp(row.updatedAt ?? row.modifyTime ?? row.modify_time ?? row.mtime ?? row.lastModifyTime),
+    url,
+    updatedAt: parseTimestamp(
+      row.updatedAt ?? row.modifyTime ?? row.modify_time ?? row.mtime ?? row.lastModifyTime ?? row.last_view_time,
+    ),
     pathLabel: typeof pathRaw === 'string' && pathRaw.length > 0 ? pathRaw : undefined,
   }
 }
@@ -171,36 +193,43 @@ export class QqdocsMcpAdapter implements CloudocProvider {
     })
   }
 
+  private resolveDiscovered(tools: McpToolDescriptor[]): DiscoveredTools {
+    const names = tools.map((t) => t.name)
+    return {
+      listTool: pickTool(
+        tools,
+        ['manage.folder_list', 'query_space_node', 'list_space_nodes', 'list_files', 'folder_list'],
+        DEFAULT_TOOLS.listTool,
+      ),
+      recentTool: names.includes('manage.recent_online_file') ? 'manage.recent_online_file' : undefined,
+      searchTool: pickTool(
+        tools,
+        ['manage.search_file', 'search_space_file', 'search_files', 'search_doc', 'search'],
+        DEFAULT_TOOLS.searchTool,
+      ),
+      readTool: pickTool(
+        tools,
+        [
+          'smartcanvas.read',
+          'get_smartcanvas_content',
+          'read_smartcanvas',
+          'get_doc_content',
+          'read_doc',
+          'read_file',
+          'export_doc',
+          'smartcanvas',
+        ],
+        DEFAULT_TOOLS.readTool,
+      ),
+      rawNames: names,
+    }
+  }
+
   private async ensureTools(client: McpHttpClient): Promise<DiscoveredTools> {
     if (this.discovered) return this.discovered
     try {
       const tools = await client.listTools()
-      this.discovered = {
-        listTool: pickTool(
-          tools,
-          ['query_space_node', 'list_space_nodes', 'list_files', 'space_node'],
-          DEFAULT_TOOLS.listTool,
-        ),
-        searchTool: pickTool(
-          tools,
-          ['search_space_file', 'search_files', 'search_doc', 'search'],
-          DEFAULT_TOOLS.searchTool,
-        ),
-        readTool: pickTool(
-          tools,
-          [
-            'get_smartcanvas_content',
-            'read_smartcanvas',
-            'get_doc_content',
-            'read_doc',
-            'read_file',
-            'export_doc',
-            'smartcanvas',
-          ],
-          DEFAULT_TOOLS.readTool,
-        ),
-        rawNames: tools.map((t) => t.name),
-      }
+      this.discovered = this.resolveDiscovered(tools)
     } catch (error) {
       if (error instanceof CloudocUpstreamError && error.code === 'unauthenticated') {
         throw error
@@ -208,6 +237,22 @@ export class QqdocsMcpAdapter implements CloudocProvider {
       this.discovered = { ...DEFAULT_TOOLS }
     }
     return this.discovered
+  }
+
+  async upgradeCli(): Promise<{ ok: boolean; message: string }> {
+    // Cloud-hosted MCP refresh: clear cached tool discovery ONLY; never touch saved personal token
+    this.discovered = undefined
+    const status = await this.probe()
+    if (status.state !== 'connected') {
+      return {
+        ok: false,
+        message: status.message || '刷新腾讯文档云端 MCP 能力失败，请检查网络或 Token 状态。',
+      }
+    }
+    return {
+      ok: true,
+      message: `已刷新腾讯文档云端 MCP 工具清单（${status.accountLabel || 'connected'}），原有个人授权保持有效。`,
+    }
   }
 
   async probe(): Promise<CloudocProviderStatus> {
@@ -229,16 +274,7 @@ export class QqdocsMcpAdapter implements CloudocProvider {
       const client = this.createClient()
       await client.initialize().catch(() => {})
       const tools = await client.listTools()
-      this.discovered = {
-        listTool: pickTool(tools, ['query_space_node', 'list_space_nodes', 'list_files'], DEFAULT_TOOLS.listTool),
-        searchTool: pickTool(tools, ['search_space_file', 'search_files', 'search'], DEFAULT_TOOLS.searchTool),
-        readTool: pickTool(
-          tools,
-          ['get_smartcanvas_content', 'read_smartcanvas', 'get_doc_content', 'read_file'],
-          DEFAULT_TOOLS.readTool,
-        ),
-        rawNames: tools.map((t) => t.name),
-      }
+      this.discovered = this.resolveDiscovered(tools)
       return {
         provider: 'qqdocs',
         state: 'connected',
@@ -274,14 +310,32 @@ export class QqdocsMcpAdapter implements CloudocProvider {
   async listChildren(options: ProviderListOptions): Promise<ProviderListPage> {
     const client = this.createClient()
     const tools = await this.ensureTools(client)
-    const args: Record<string, unknown> = {
-      listType: mapViewToListType(options.view),
-      parentId: options.parentId ?? '',
-      limit: 50,
-    }
-    if (options.cursor) args.cursor = options.cursor
 
-    const res = await client.callTool(tools.listTool, args)
+    let toolName = tools.listTool
+    let args: Record<string, unknown>
+
+    if (options.view === 'recent' && !options.parentId && tools.recentTool) {
+      toolName = tools.recentTool
+      args = {
+        num: options.cursor ? Number(options.cursor) || 1 : 1,
+        count: 20,
+        order_by: 0,
+      }
+    } else if (tools.listTool === 'manage.folder_list') {
+      args = {
+        folder_id: options.parentId ?? '',
+        start: options.cursor ? Number(options.cursor) || 0 : 0,
+      }
+    } else {
+      args = {
+        listType: mapViewToListType(options.view),
+        parentId: options.parentId ?? '',
+        limit: 50,
+      }
+      if (options.cursor) args.cursor = options.cursor
+    }
+
+    const res = await client.callTool(toolName, args)
     const parsed = extractMcpJson(res)
     const { rows, nextCursor } = extractNodeArray(parsed)
     const items = rows
@@ -293,10 +347,18 @@ export class QqdocsMcpAdapter implements CloudocProvider {
   async search(options: ProviderSearchOptions): Promise<ProviderListPage> {
     const client = this.createClient()
     const tools = await this.ensureTools(client)
-    const res = await client.callTool(tools.searchTool, {
-      keyword: options.query,
-      limit: 30,
-    })
+    const args =
+      tools.searchTool === 'manage.search_file'
+        ? {
+            search_key: options.query,
+            size: 20,
+            disable_ai_search: true,
+          }
+        : {
+            keyword: options.query,
+            limit: 30,
+          }
+    const res = await client.callTool(tools.searchTool, args)
     const parsed = extractMcpJson(res)
     const { rows, nextCursor } = extractNodeArray(parsed)
     const items = rows
@@ -308,11 +370,18 @@ export class QqdocsMcpAdapter implements CloudocProvider {
   async readContent(request: CloudocReadRequest): Promise<CloudocReadResult> {
     const client = this.createClient()
     const tools = await this.ensureTools(client)
-    const res = await client.callTool(tools.readTool, {
-      fileId: request.id,
-      docId: request.id,
-      ...(request.url ? { url: request.url } : {}),
-    })
+    const args =
+      tools.readTool === 'smartcanvas.read'
+        ? {
+            file_id: request.id,
+            format: 'mdx',
+          }
+        : {
+            fileId: request.id,
+            docId: request.id,
+            ...(request.url ? { url: request.url } : {}),
+          }
+    const res = await client.callTool(tools.readTool, args)
     const parsed = extractMcpJson(res)
     let text = ''
     let title: string | undefined

@@ -170,6 +170,18 @@ export class CloudocUpdateService {
     const cliPath = cfg.cliPath || 'kdocs-cli'
     try {
       const verRes = await this.execFile(cliPath, ['version'], { timeoutMs: 8_000 })
+      if (verRes.exitCode !== 0) {
+        return {
+          provider: 'wps',
+          target: 'kdocs-cli',
+          hasUpdate: false,
+          canAutoUpgrade: true,
+          upgradeCommand: 'kdocs-cli upgrade --yes',
+          status: 'check_failed',
+          message: (verRes.stderr || verRes.stdout || '无法执行 kdocs-cli').trim(),
+          checkedAt,
+        }
+      }
       const currentVersion = extractSemver(verRes.stdout) ?? (verRes.stdout.trim() || undefined)
 
       const checkRes = await this.execFile(cliPath, ['upgrade', '--check'], { timeoutMs: 12_000 })
@@ -206,7 +218,7 @@ export class CloudocUpdateService {
           latestVersion,
           hasUpdate: true,
           canAutoUpgrade: true,
-          upgradeCommand: 'kdocs-cli upgrade',
+          upgradeCommand: 'kdocs-cli upgrade --yes',
           status: 'update_available',
           message: `发现 kdocs-cli 新版本 ${latestVersion ?? ''}（当前 ${currentVersion ?? 'unknown'}）`.trim(),
           checkedAt,
@@ -220,7 +232,7 @@ export class CloudocUpdateService {
         latestVersion: latestVersion ?? currentVersion,
         hasUpdate: false,
         canAutoUpgrade: true,
-        upgradeCommand: 'kdocs-cli upgrade',
+        upgradeCommand: 'kdocs-cli upgrade --yes',
         status: 'up_to_date',
         message: currentVersion ? `kdocs-cli v${currentVersion} 已是最新` : 'kdocs-cli 已是最新',
         checkedAt,
@@ -279,7 +291,7 @@ export class CloudocUpdateService {
     const registryUrl = isMcp ? LARK_MCP_NPM_LATEST_URL : LARK_CLI_NPM_LATEST_URL
     const upgradeCommand = isMcp
       ? 'npx -y @larksuiteoapi/lark-mcp@latest --version'
-      : 'npx -y @larksuite/cli@latest install'
+      : 'lark-cli update'
 
     const latestPromise = this.fetchNpmLatest(registryUrl)
 

@@ -101,7 +101,7 @@ describe('Phase 2 — WpsKdocsAdapter', () => {
     const execMock = vi.fn<ExecFileFn>(async (_cmd, args) => {
       if (args[0] === 'auth' && args[1] === 'login') return { stdout: 'ok', stderr: '', exitCode: 0 }
       if (args[0] === 'auth' && args[1] === 'logout') return { stdout: 'ok', stderr: '', exitCode: 0 }
-      if (args[0] === 'upgrade') return { stdout: 'upgraded to v2.10.0', stderr: '', exitCode: 0 }
+      if (args[0] === 'upgrade' && args[1] === '--yes') return { stdout: 'upgraded to v2.10.0', stderr: '', exitCode: 0 }
       return { stdout: '{}', stderr: '', exitCode: 0 }
     })
 
@@ -109,5 +109,28 @@ describe('Phase 2 — WpsKdocsAdapter', () => {
     expect((await adapter.loginCli()).ok).toBe(true)
     expect((await adapter.upgradeCli()).message).toContain('v2.10.0')
     expect((await adapter.logoutCli()).ok).toBe(true)
+  })
+
+  it('auto-recovers EACCES on kdocs-cli after self-upgrade instead of falsely reporting unauthenticated', async () => {
+    let attempts = 0
+    const execMock = vi.fn<ExecFileFn>(async (_cmd, args) => {
+      if (args[0] === 'version') {
+        attempts += 1
+        if (attempts === 1) {
+          return { stdout: '', stderr: 'spawn EACCES: permission denied', exitCode: 126 }
+        }
+        return { stdout: '2.10.5', stderr: '', exitCode: 0 }
+      }
+      if (args[0] === 'auth' && args[1] === 'status') {
+        return { stdout: JSON.stringify({ authenticated: true }), stderr: '', exitCode: 0 }
+      }
+      return { stdout: '{}', stderr: '', exitCode: 0 }
+    })
+
+    const adapter = new WpsKdocsAdapter({ configStore: makeStore(), execFile: execMock })
+    const status = await adapter.probe()
+    expect(attempts).toBe(2)
+    expect(status.state).toBe('connected')
+    expect(status.cliVersion).toBe('2.10.5')
   })
 })

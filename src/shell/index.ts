@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { createElement, useEffect, useState, type ReactElement } from 'react'
-import type { CloudocProviderId } from '../shared/protocol.js'
+import type { CloudocNode, CloudocProviderId } from '../shared/protocol.js'
 import { CloudocComposerBar, detectAtTrigger, detectHashTrigger } from './CloudocComposerBar.js'
 import { CloudocMentionPopover } from './CloudocMentionPopover.js'
 import { CloudocNativeOverlay, formatInlineCloudocRef, replaceHashTokenInEditor } from './CloudocNativeOverlay.js'
@@ -20,8 +20,20 @@ import { buildGuidedSetupPrompt } from './setup-prompts.js'
 import './slots.js'
 
 export const PANEL_ID = 'dsh-cloudoc'
+export const CLOUDOC_REFERENCE_SOURCE = 'cloudoc'
 
 export const inject = ['slots', 'locale', 'remote'] as const
+
+const cloudocUrlByRef = new Map<string, string>()
+
+function rememberCloudocRefUrl(ref: string, url?: string): void {
+  if (!url) return
+  cloudocUrlByRef.set(ref, url)
+  if (cloudocUrlByRef.size > 500) {
+    const oldest = cloudocUrlByRef.keys().next().value
+    if (oldest !== undefined) cloudocUrlByRef.delete(oldest)
+  }
+}
 
 async function unwrap<T>(pending: Promise<RemoteResult<T>>): Promise<T> {
   const result = await pending
@@ -71,9 +83,64 @@ interface SessionBindingLike {
   readonly ctx: unknown
 }
 
+export interface DraftChipSpan {
+  readonly offset: number
+  readonly length: number
+}
+
+interface InputStateSnapshotLike {
+  readonly draft?: string
+  readonly draftRev?: number
+  readonly phase?: string
+  readonly occurrences?: ReadonlyArray<DraftChipSpan>
+  readonly claim?: { readonly token?: string }
+}
+
+interface DraftSnapshotLike {
+  readonly command?: { readonly token?: string }
+  readonly quotes?: ReadonlyArray<DraftChipSpan>
+}
+
+interface ReferenceInsertLike {
+  readonly source: string
+  readonly ref: string
+  readonly label: string
+  readonly appearance?: 'session' | 'file' | 'folder' | 'browser-tab'
+  readonly clipboardText: string
+}
+
+interface TokenSpanLike {
+  readonly start: number
+  readonly end: number
+  readonly draftRev: number
+}
+
 interface SessionInputLike {
   submit?(mode?: string, source?: string): void
-  state?: { getSnapshot(): { draft?: string; phase?: string } }
+  state?: { getSnapshot(): InputStateSnapshotLike }
+  readonly draftSnapshot?: DraftSnapshotLike
+  caretSpan?(): { readonly start: number; readonly end: number }
+  insertReference?(ref: ReferenceInsertLike, span: TokenSpanLike): boolean
+  addReferences?(refs: readonly ReferenceInsertLike[]): boolean
+  focus?(): void
+}
+
+interface InputTriggersLike {
+  registerSource?(source: {
+    readonly trigger: '@' | '/'
+    readonly name: string
+    readonly showGroupTitle?: boolean
+    candidates: () => Promise<readonly never[]>
+    onPick: () => undefined
+    openReference?: (
+      session: unknown,
+      reference: { readonly ref: string; readonly appearance?: string },
+    ) => boolean
+    codec: {
+      clipboardText(ref: string): string
+      serialize(ref: string, signal?: AbortSignal): Promise<string>
+    }
+  }): () => void
 }
 
 interface UiWorkspaceLike {
@@ -95,6 +162,7 @@ interface WorkspacesLike {
 
 interface SessionsLike {
   binding?(sessionId: string): SessionBindingLike | undefined
+  scope?(sessionId: string): unknown
 }
 
 interface ConversationLike {
@@ -105,6 +173,150 @@ interface ConversationLike {
     ): string
     for?(actx: unknown): SessionInputLike
   }
+}
+
+/**
+ * Convert a clipboard-projection offset (`InputState.draft`) into a detect-projection
+ * offset (`TokenSpan`) where each chip (reference, command, or quote) occupies 1 char (`U+FFFC`).
+ */
+export function clipboardOffsetToDetectOffset(
+  clipboardOffset: number,
+  chips: readonly DraftChipSpan[],
+): number {
+  let delta = 0
+  for (const chip of chips) {
+    if (chip.length <= 0) continue
+    if (chip.offset + chip.length <= clipboardOffset) {
+      delta += chip.length - 1
+    } else if (chip.offset < clipboardOffset) {
+      delta += clipboardOffset - chip.offset - 1
+    }
+  }
+  return Math.max(0, clipboardOffset - delta)
+}
+
+function overlapsAnyChip(start: number, end: number, chips: readonly DraftChipSpan[]): boolean {
+  return chips.some((c) => c.length > 0 && start < c.offset + c.length && end > c.offset)
+}
+
+/**
+ * Locate the active `#<query>` token in `InputState.draft` (skipping any `#` inside
+ * existing reference/command/quote chips) and return its detect-coordinate `[start, end)` span.
+ */
+export function findHashTokenSpanInDraft(
+  draft: string,
+  query: string,
+  chips: readonly DraftChipSpan[],
+  caretDetectOffset?: number,
+): { start: number; end: number } | null {
+  const token = `#${query}`
+  const candidates: Array<{ detectStart: number; detectEnd: number }> = []
+
+  const collectMatches = (needle: string): void => {
+    if (needle.length === 0) return
+    let searchFrom = 0
+    while (searchFrom <= draft.length - needle.length) {
+      const idx = draft.indexOf(needle, searchFrom)
+      if (idx < 0) break
+      const end = idx + needle.length
+      if (!overlapsAnyChip(idx, end, chips)) {
+        candidates.push({
+          detectStart: clipboardOffsetToDetectOffset(idx, chips),
+          detectEnd: clipboardOffsetToDetectOffset(end, chips),
+        })
+      }
+      searchFrom = idx + 1
+    }
+  }
+
+  collectMatches(token)
+  if (candidates.length === 0 && query.length > 0) {
+    collectMatches('#')
+  }
+  if (candidates.length === 0) return null
+
+  if (typeof caretDetectOffset === 'number') {
+    const exact = candidates.find((c) => c.detectEnd === caretDetectOffset)
+    if (exact) return { start: exact.detectStart, end: exact.detectEnd }
+    const before = candidates.filter((c) => c.detectEnd <= caretDetectOffset)
+    if (before.length > 0) {
+      const nearest = before[before.length - 1]
+      return { start: nearest.detectStart, end: nearest.detectEnd }
+    }
+  }
+
+  const last = candidates[candidates.length - 1]
+  return { start: last.detectStart, end: last.detectEnd }
+}
+
+/**
+ * Insert a selected cloud document as a native DSH `ReferenceChip` (identical to `+` / `@file`),
+ * atomically replacing the `#<query>` trigger span inside the session's Lexical draft editor.
+ */
+export function insertNativeCloudocReference(
+  ctx: Context,
+  sessionId: string | undefined,
+  node: CloudocNode,
+  query: string,
+): boolean {
+  if (!sessionId) return false
+  // Only insert a ReferenceChip when `inputTriggers` is mounted so send-time serialization succeeds
+  if (!getOptionalService<InputTriggersLike>(ctx, 'inputTriggers')) return false
+
+  const sessions = getOptionalService<SessionsLike>(ctx, 'sessions')
+  const conversation = getOptionalService<ConversationLike>(ctx, 'conversation')
+  const actx = sessions?.scope?.(sessionId) ?? sessions?.binding?.(sessionId)?.ctx
+  if (!actx || typeof conversation?.input?.for !== 'function') return false
+
+  const input = conversation.input.for(actx)
+  if (!input) return false
+
+  const ref = formatInlineCloudocRef(node).trim()
+  rememberCloudocRefUrl(ref, node.url)
+
+  const refInsert: ReferenceInsertLike = {
+    source: CLOUDOC_REFERENCE_SOURCE,
+    ref,
+    label: node.title,
+    appearance: node.kind === 'folder' ? 'folder' : 'file',
+    clipboardText: ref,
+  }
+
+  const snap = input.state?.getSnapshot?.()
+  if (snap && typeof snap.draft === 'string' && typeof snap.draftRev === 'number' && typeof input.insertReference === 'function') {
+    const chips: DraftChipSpan[] = [...(snap.occurrences ?? [])]
+    const cmdToken = snap.claim?.token ?? input.draftSnapshot?.command?.token
+    if (cmdToken) {
+      const trimmedCmd = cmdToken.trimEnd()
+      if (trimmedCmd.length > 0 && snap.draft.startsWith(trimmedCmd)) {
+        chips.push({ offset: 0, length: trimmedCmd.length })
+      }
+    }
+    if (input.draftSnapshot?.quotes?.length) {
+      chips.push(...input.draftSnapshot.quotes)
+    }
+
+    const caretDetect = input.caretSpan?.().end
+    const span = findHashTokenSpanInDraft(snap.draft, query, chips, caretDetect)
+    if (span) {
+      const applied = input.insertReference(refInsert, {
+        start: span.start,
+        end: span.end,
+        draftRev: snap.draftRev,
+      })
+      if (applied) {
+        input.focus?.()
+        return true
+      }
+    }
+  }
+
+  if (typeof input.addReferences === 'function' && input.addReferences([refInsert])) {
+    input.focus?.()
+    return true
+  }
+
+  return false
 }
 
 export async function startGuidedSetupChat(
@@ -213,6 +425,7 @@ function NativeComposerOverlaySeat(props: {
   api: CloudocApi
   t: Translator
   onOpenSettings: () => void
+  onInsertNativeReference?: (node: CloudocNode, query: string) => boolean
 }): ReactElement {
   const [enabled, setEnabled] = useState(true)
 
@@ -228,6 +441,7 @@ function NativeComposerOverlaySeat(props: {
     sessionId: props.sessionId,
     enabled,
     onOpenSettings: props.onOpenSettings,
+    onInsertNativeReference: props.onInsertNativeReference,
     t: props.t,
   })
 }
@@ -237,6 +451,35 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-cloudoc: dictionaries')
   const hostBound = ctx.locale.bind(NS)
   const t = createTranslator((key) => hostBound(key))
+
+  // Register lightweight `cloudoc` reference codec & click-to-open handler with DSH's inputTriggers
+  // so native ReferenceChip nodes inserted by `#` serialize cleanly on send and open the cloud doc on click.
+  ctx.inject(['inputTriggers'] as unknown as ['slots'], (trigCtx) => {
+    const inputTriggers = getOptionalService<InputTriggersLike>(trigCtx, 'inputTriggers')
+    const registerSource = inputTriggers?.registerSource
+    if (typeof registerSource !== 'function') return
+    trigCtx.effect(
+      () =>
+        registerSource.call(inputTriggers, {
+          trigger: '@',
+          name: CLOUDOC_REFERENCE_SOURCE,
+          showGroupTitle: false,
+          candidates: async () => [],
+          onPick: () => undefined,
+          openReference(_session, { ref }) {
+            const url = cloudocUrlByRef.get(ref)
+            if (!url || typeof window === 'undefined') return false
+            window.open(url, '_blank', 'noopener,noreferrer')
+            return true
+          },
+          codec: {
+            clipboardText: (ref) => ref,
+            serialize: async (ref) => ref,
+          },
+        }),
+      'dsh-cloudoc: reference codec',
+    )
+  })
 
   const usesColonKeys = ctx.get('remote:cloudoc', false) !== undefined
   const remoteKey = usesColonKeys ? 'remote:cloudoc' : 'remote.cloudoc'
@@ -293,13 +536,16 @@ export async function apply(ctx: Context): Promise<void> {
           id: `${PANEL_ID}-overlay`,
           order: 25,
           locale: NS,
-        },
+          inject: (sessionId: string) => ({ sessionId }),
+        } as unknown as Parameters<typeof subCtx.slots.register>[0],
         (slotProps: { sessionId?: string }) =>
           createElement(NativeComposerOverlaySeat, {
             sessionId: slotProps?.sessionId,
             api,
             t,
             onOpenSettings: () => openCloudocSettingsPanel(subCtx),
+            onInsertNativeReference: (node, query) =>
+              insertNativeCloudocReference(subCtx, slotProps?.sessionId, node, query),
           }),
       ),
     )

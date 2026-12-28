@@ -1,4 +1,4 @@
-import { unlinkSync } from 'node:fs'
+import { chmodSync, existsSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
@@ -12,6 +12,7 @@ import type { CloudocConfigStore } from '../config.js'
 import {
   CloudocUpstreamError,
   execFileSafe,
+  resolveCliBinary,
   type CloudocProvider,
   type ExecFileFn,
   type ProviderListOptions,
@@ -163,7 +164,11 @@ export class WpsKdocsAdapter implements CloudocProvider {
   private async runCli(args: string[]): Promise<unknown> {
     const cliPath = this.getCliPath()
     try {
-      const res = await this.execFile(cliPath, args, { timeoutMs: this.timeoutMs })
+      let res = await this.execFile(cliPath, args, { timeoutMs: this.timeoutMs })
+      if (res.exitCode !== 0 && /eacces|permission denied/i.test(`${res.stderr} ${res.stdout}`)) {
+        this.ensureExecutablePermission(cliPath)
+        res = await this.execFile(cliPath, args, { timeoutMs: this.timeoutMs })
+      }
       if (res.exitCode !== 0) {
         const errText = (res.stderr || res.stdout || `kdocs-cli exited with code ${res.exitCode}`).trim()
         const lower = errText.toLowerCase()
@@ -206,6 +211,18 @@ export class WpsKdocsAdapter implements CloudocProvider {
     }
   }
 
+  private ensureExecutablePermission(cliPath: string): void {
+    if (process.platform === 'win32') return
+    try {
+      const resolved = resolveCliBinary(cliPath)
+      if (existsSync(resolved.binary)) {
+        chmodSync(resolved.binary, 0o755)
+      }
+    } catch {
+      // Best-effort chmod; ignore if binary is in a read-only system path
+    }
+  }
+
   async installCli(): Promise<{ ok: boolean; message: string }> {
     const scriptPath = join(tmpdir(), 'dsh-kdocs-setup.sh')
     try {
@@ -227,6 +244,7 @@ export class WpsKdocsAdapter implements CloudocProvider {
           message: (run.stderr || run.stdout || 'kdocs-cli 安装脚本执行失败。').trim(),
         }
       }
+      this.ensureExecutablePermission(this.getCliPath())
       return { ok: true, message: 'kdocs-cli 安装成功，现在可以点击「浏览器登录 WPS」完成个人账号授权。' }
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) }
@@ -278,7 +296,9 @@ export class WpsKdocsAdapter implements CloudocProvider {
   async upgradeCli(): Promise<{ ok: boolean; message: string }> {
     const cliPath = this.getCliPath()
     try {
-      const res = await this.execFile(cliPath, ['upgrade'], { timeoutMs: 120_000 })
+      const res = await this.execFile(cliPath, ['upgrade', '--yes'], { timeoutMs: 120_000 })
+      // Upstream `kdocs-cli upgrade` may overwrite the binary with 0644 (missing +x); restore 0755 unconditionally.
+      this.ensureExecutablePermission(cliPath)
       if (res.exitCode !== 0) {
         return { ok: false, message: (res.stderr || res.stdout || 'kdocs-cli upgrade failed').trim() }
       }
@@ -295,7 +315,24 @@ export class WpsKdocsAdapter implements CloudocProvider {
   async probe(): Promise<CloudocProviderStatus> {
     const cliPath = this.getCliPath()
     try {
-      const versionRes = await this.execFile(cliPath, ['version'], { timeoutMs: 8_000 })
+      let versionRes = await this.execFile(cliPath, ['version'], { timeoutMs: 8_000 })
+      if (
+        versionRes.exitCode !== 0 &&
+        /eacces|permission denied/i.test(`${versionRes.stderr} ${versionRes.stdout}`)
+      ) {
+        this.ensureExecutablePermission(cliPath)
+        versionRes = await this.execFile(cliPath, ['version'], { timeoutMs: 8_000 })
+      }
+      if (versionRes.exitCode !== 0) {
+        return {
+          provider: 'wps',
+          state: 'error',
+          transport: 'kdocs-cli (Keychain)',
+          message: (versionRes.stderr || versionRes.stdout || 'kdocs-cli 执行异常').trim(),
+          installCommand: KDOCS_INSTALL_COMMAND,
+          checkedAt: Date.now(),
+        }
+      }
       const cliVersion = versionRes.stdout.trim() || 'kdocs-cli'
       const authRes = await this.execFile(cliPath, ['auth', 'status'], { timeoutMs: 8_000 })
       const authJson = parseCliJson(authRes.stdout) as { authenticated?: boolean; user?: string }

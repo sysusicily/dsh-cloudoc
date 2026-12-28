@@ -65,7 +65,7 @@ export function CloudocComposerBar(props: CloudocComposerBarProps): ReactElement
   const [limitNotice, setLimitNotice] = useState(false)
 
   const [open, setOpen] = useState(false)
-  const [activePlatform, setActivePlatform] = useState<CloudocProviderFilter>('all')
+  const [activePlatform, setActivePlatform] = useState<CloudocProviderFilter>('qqdocs')
   const [activeView, setActiveView] = useState<CloudocView>('my_docs')
   const [activeKind, setActiveKind] = useState<CloudocNodeKind | 'all'>('all')
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([{ id: null, title: t('rootFolder') }])

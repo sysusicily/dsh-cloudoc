@@ -19,7 +19,12 @@ export declare class QqdocsMcpAdapter implements CloudocProvider {
     private discovered?;
     constructor(options: QqdocsMcpAdapterOptions);
     private createClient;
+    private resolveDiscovered;
     private ensureTools;
+    upgradeCli(): Promise<{
+        ok: boolean;
+        message: string;
+    }>;
     probe(): Promise<CloudocProviderStatus>;
     listChildren(options: ProviderListOptions): Promise<ProviderListPage>;
     search(options: ProviderSearchOptions): Promise<ProviderListPage>;

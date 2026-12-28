@@ -84,7 +84,7 @@ export interface ExecFileResult {
 export type ExecFileFn = (
   command: string,
   args: string[],
-  options?: { timeoutMs?: number; env?: NodeJS.ProcessEnv },
+  options?: { timeoutMs?: number; env?: NodeJS.ProcessEnv; stdin?: string },
 ) => Promise<ExecFileResult>
 
 function extraCliDirs(): string[] {
@@ -139,7 +139,7 @@ export function resolveCliBinary(command: string, env: NodeJS.ProcessEnv = proce
 export const execFileSafe: ExecFileFn = (command, args, options) => {
   const resolved = resolveCliBinary(command, options?.env ?? process.env)
   return new Promise((resolve, reject) => {
-    execFile(
+    const child = execFile(
       resolved.binary,
       args,
       {
@@ -165,6 +165,10 @@ export const execFileSafe: ExecFileFn = (command, args, options) => {
         })
       },
     )
+    if (options?.stdin !== undefined && child.stdin) {
+      child.stdin.write(options.stdin)
+      child.stdin.end()
+    }
   })
 }
 

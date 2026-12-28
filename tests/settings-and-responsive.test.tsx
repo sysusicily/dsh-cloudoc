@@ -305,9 +305,9 @@ describe('Phase 4 — CloudocSettingsPage & Narrow Viewport Popover', () => {
     expect(submit).toHaveBeenCalledWith('normal', 'click')
   })
 
-  it('collapses left rail and right preview pane when viewport width is < 860px', () => {
+  it('keeps view pills visible and wrapped under platform tabs on narrow viewports (< 680px)', () => {
     const origWidth = window.innerWidth
-    Object.defineProperty(window, 'innerWidth', { value: 640, configurable: true })
+    Object.defineProperty(window, 'innerWidth', { value: 600, configurable: true })
 
     render(
       <CloudocMentionPopover
@@ -318,7 +318,7 @@ describe('Phase 4 — CloudocSettingsPage & Narrow Viewport Popover', () => {
         stale={false}
         providerErrors={[]}
         query=""
-        activePlatform="all"
+        activePlatform="qqdocs"
         activeView="my_docs"
         activeKind="all"
         breadcrumbs={[{ id: null, title: '根目录' }]}
@@ -334,11 +334,110 @@ describe('Phase 4 — CloudocSettingsPage & Narrow Viewport Popover', () => {
       />,
     )
 
-    expect(screen.queryByTestId('popover-view-rail')).toBeNull()
-    expect(screen.queryByTestId('popover-preview-pane')).toBeNull()
+    expect(screen.queryByTestId('platform-tab-all')).toBeNull()
+    expect(screen.getByTestId('popover-view-bar')).toBeTruthy()
+    expect(screen.getByTestId('view-btn-recent')).toBeTruthy()
     expect(screen.getByTestId('cloudoc-option-qqdocs-d1')).toBeTruthy()
 
     Object.defineProperty(window, 'innerWidth', { value: origWidth, configurable: true })
+  })
+
+  it('clamps height to available viewport space so platform tabs never clip when switching to a 50-item platform', () => {
+    const origInnerHeight = window.innerHeight
+    Object.defineProperty(window, 'innerHeight', { value: 760, configurable: true })
+
+    const fiftyItems = Array.from({ length: 50 }, (_, i) => ({
+      provider: 'wps' as const,
+      id: `item_${i}`,
+      parentId: null,
+      kind: 'folder' as const,
+      title: `WPS 文件夹 ${i + 1}`,
+    }))
+
+    const { container } = render(
+      <div data-composer-card="" data-testid="mock-composer-card">
+        <CloudocMentionPopover
+          open={true}
+          listboxId="wps-lb"
+          items={fiftyItems}
+          loading={false}
+          stale={false}
+          providerErrors={[]}
+          query=""
+          activePlatform="wps"
+          activeView="my_docs"
+          activeKind="all"
+          breadcrumbs={[{ id: null, title: '根目录' }]}
+          activeIndex={0}
+          onChangePlatform={() => {}}
+          onChangeView={() => {}}
+          onChangeKind={() => {}}
+          onNavigateBreadcrumb={() => {}}
+          onHoverIndex={() => {}}
+          onSelectNode={() => {}}
+          onRetry={() => {}}
+          onClose={() => {}}
+        />
+      </div>,
+    )
+
+    const card = container.querySelector('[data-composer-card]') as HTMLElement
+    card.getBoundingClientRect = () =>
+      ({ top: 320, bottom: 420, height: 100, left: 0, right: 800, width: 800, x: 0, y: 320, toJSON: () => ({}) }) as DOMRect
+
+    fireEvent(window, new Event('resize'))
+
+    const popover = screen.getByTestId('cloudoc-mention-popover')
+    expect(screen.getByTestId('platform-tab-wps')).toBeTruthy()
+    expect(Number.parseInt(popover.style.maxHeight, 10)).toBeLessThanOrEqual(304)
+    expect(popover.style.height).toBe(popover.style.maxHeight)
+
+    Object.defineProperty(window, 'innerHeight', { value: origInnerHeight, configurable: true })
+  })
+
+  it('keeps a locked fixed height across 50-item, 1-item, and 0-item tabs so the popover never jumps', () => {
+    const manyItems = Array.from({ length: 50 }, (_, idx) => ({
+      provider: 'wps' as const,
+      id: `wps_${idx}`,
+      parentId: null,
+      kind: 'doc' as const,
+      title: `WPS 文档 ${idx + 1}`,
+    }))
+    const oneItem = [
+      { provider: 'qqdocs' as const, id: 'qq_1', parentId: null, kind: 'doc' as const, title: '6627022023440497000694.pdf' },
+    ]
+    const baseProps = {
+      open: true,
+      listboxId: 'stable-height-list',
+      loading: false,
+      stale: false,
+      providerErrors: [],
+      query: '',
+      activeView: 'my_docs' as const,
+      activeKind: 'all' as const,
+      breadcrumbs: [{ id: null, title: '根目录' }],
+      activeIndex: 0,
+      onChangePlatform: vi.fn(),
+      onChangeView: vi.fn(),
+      onChangeKind: vi.fn(),
+      onNavigateBreadcrumb: vi.fn(),
+      onHoverIndex: vi.fn(),
+      onSelectNode: vi.fn(),
+      onRetry: vi.fn(),
+      onClose: vi.fn(),
+    }
+
+    const { rerender } = render(
+      <CloudocMentionPopover {...baseProps} activePlatform="wps" items={manyItems} />,
+    )
+    const wpsHeight = screen.getByTestId('cloudoc-mention-popover').style.height
+    expect(Number.parseInt(wpsHeight, 10)).toBeGreaterThanOrEqual(220)
+
+    rerender(<CloudocMentionPopover {...baseProps} activePlatform="qqdocs" items={oneItem} />)
+    expect(screen.getByTestId('cloudoc-mention-popover').style.height).toBe(wpsHeight)
+
+    rerender(<CloudocMentionPopover {...baseProps} activePlatform="feishu" items={[]} />)
+    expect(screen.getByTestId('cloudoc-mention-popover').style.height).toBe(wpsHeight)
   })
 
   it('shows probing state instead of flashing unconfigured while initial probe is pending', async () => {

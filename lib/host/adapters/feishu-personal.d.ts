@@ -1,7 +1,9 @@
 import type { CloudocProviderStatus, CloudocReadRequest, CloudocReadResult } from '../../shared/protocol.js';
 import type { CloudocConfigStore } from '../config.js';
 import { type CloudocProvider, type ExecFileFn, type ProviderListOptions, type ProviderListPage, type ProviderSearchOptions } from '../provider.js';
-export declare const LARK_CLI_INSTALL_COMMAND = "npx @larksuite/cli@latest install && lark-cli auth login --recommend";
+export declare const LARK_CLI_INSTALL_COMMAND = "npm install -g @larksuite/cli@latest";
+export declare const FEISHU_MINIMAL_DRIVE_SCOPE = "drive:drive:readonly";
+export declare const FEISHU_MINIMAL_WIKI_SCOPES = "drive:drive:readonly wiki:wiki:readonly wiki:space:retrieve";
 export declare const FEISHU_FREE_MONTHLY_QUOTA = 10000;
 export interface FeishuPersonalAdapterOptions {
     configStore: CloudocConfigStore;
@@ -24,10 +26,12 @@ export declare class FeishuPersonalAdapter implements CloudocProvider {
     getMonthlyCallCount(): number;
     private buildEnv;
     private runLarkCli;
+    private ensureExecutablePermission;
     installCli(): Promise<{
         ok: boolean;
         message: string;
     }>;
+    private syncCliAppBindingIfNeeded;
     loginCli(): Promise<{
         ok: boolean;
         message: string;

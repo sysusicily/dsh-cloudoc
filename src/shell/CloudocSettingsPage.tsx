@@ -31,7 +31,7 @@ export interface CloudocSettingsPageProps {
 
 const KDOCS_INSTALL_CMD =
   'curl -fsSL https://raw.githubusercontent.com/kdocs-app/kdocs-skill/master/scripts/setup.sh -o /tmp/setup.sh && bash /tmp/setup.sh'
-const LARK_CLI_INSTALL_CMD = 'npx @larksuite/cli@latest install'
+const LARK_CLI_INSTALL_CMD = 'npm install -g @larksuite/cli@latest'
 const LARK_REDIRECT_URI = 'http://localhost:3000/callback'
 
 function statusBadgeStyle(
@@ -1037,8 +1037,8 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
       >
         <strong>
           {isInitialProbing
-            ? '个人云文档接入进度：正在探测连接状态…'
-            : `个人云文档接入进度：${connectedCount} / 3 个平台已连接`}
+            ? '我的云文档接入进度：正在探测连接状态…'
+            : `我的云文档接入进度：${connectedCount} / 3 个平台已连接`}
         </strong>
         <div
           style={{
@@ -1289,9 +1289,15 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
 
             <UpdateStrip
               info={getUpdate('qqdocs')}
-              busy={busyAction === 'qqdocs:test_connection'}
-              onUpgrade={() => void handleSetupAction('qqdocs', 'upgrade_cli')}
-              onRefreshSchema={() => void handleSetupAction('qqdocs', 'test_connection')}
+              busy={busyAction === 'qqdocs:upgrade_cli' || busyAction === 'qqdocs:test_connection'}
+              onUpgrade={async () => {
+                await handleSetupAction('qqdocs', 'upgrade_cli')
+                await refreshUpdates(true)
+              }}
+              onRefreshSchema={async () => {
+                await handleSetupAction('qqdocs', 'upgrade_cli')
+                await refreshUpdates(true)
+              }}
             />
           </div>
         </div>
@@ -1542,8 +1548,8 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
               softBg="rgba(0, 156, 156, 0.05)"
               borderColor="rgba(0, 156, 156, 0.22)"
               steps={[
-                '打开飞书开放平台协助创建个人免费应用，配置回调 URL 与只读权限',
-                '自动保存 App 凭证（0600）、安装 lark-cli 并拉起个人 OAuth 授权',
+                '打开飞书开放平台：先确认处于免费「企业/团队」身份（免营业执照），再建自建应用并开通 drive:drive:readonly',
+                '自动保存 App 凭证（0600）、安装 lark-cli 并仅申请最小只读权限完成 OAuth 授权',
                 '自动试拉个人飞书云文档根目录并验证可被 # 检索',
               ]}
               busy={busyAction === 'feishu:ai_setup'}
@@ -1579,7 +1585,8 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
                     打开飞书开放平台 ↗
                   </a>
                   <span style={{ color: 'var(--dsh-muted, #5d6a7e)' }}>
-                    开通 <code>drive:drive.readonly</code> 并发布版本
+                    请先切换到免费「企业/团队」身份（纯个人版会被 21001 策略拦截），开通{' '}
+                    <code>drive:drive:readonly</code> 并发布版本
                   </span>
                 </div>
                 <div>安全设置 → 重定向 URL：</div>
@@ -1618,7 +1625,7 @@ export function CloudocSettingsPage(props: CloudocSettingsPageProps): ReactEleme
                     checked={feishuEnableWiki}
                     onChange={(e) => setFeishuEnableWiki(e.target.checked)}
                   />{' '}
-                  同时浏览知识库 Wiki（需 <code>wiki:wiki.readonly</code>）
+                  同时浏览知识库 Wiki（需 <code>wiki:wiki:readonly</code>）
                 </label>
                 <button
                   type="button"

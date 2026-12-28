@@ -67,12 +67,15 @@ describe('CloudocComposerBar & Three-Column # Cloud Doc Popover', () => {
     fireEvent.change(input, { target: { value: '@localfile' } })
     expect(screen.queryByTestId('cloudoc-mention-popover')).toBeNull()
 
-    // Trigger # opens popover and loads root nodes
+    // Trigger # opens popover and loads root nodes (no "all" tab; defaults to qqdocs)
     fireEvent.change(input, { target: { value: '#' } })
     await waitFor(() => expect(screen.getByTestId('cloudoc-option-qqdocs-fld_q4')).toBeTruthy())
     expect(input.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByTestId('popover-view-rail')).toBeTruthy()
-    expect(screen.getByTestId('popover-preview-pane')).toBeTruthy()
+    expect(screen.queryByTestId('platform-tab-all')).toBeNull()
+    expect(screen.getByTestId('platform-tab-qqdocs')).toBeTruthy()
+    expect(screen.getByTestId('platform-tab-wps')).toBeTruthy()
+    expect(screen.getByTestId('platform-tab-feishu')).toBeTruthy()
+    expect(screen.getByTestId('popover-view-bar')).toBeTruthy()
 
     // Drill into folder
     fireEvent.click(screen.getByTestId('cloudoc-option-qqdocs-fld_q4'))

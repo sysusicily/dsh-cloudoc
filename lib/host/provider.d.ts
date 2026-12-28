@@ -60,6 +60,7 @@ export interface ExecFileResult {
 export type ExecFileFn = (command: string, args: string[], options?: {
     timeoutMs?: number;
     env?: NodeJS.ProcessEnv;
+    stdin?: string;
 }) => Promise<ExecFileResult>;
 /**
  * Resolve bare CLI names (such as `kdocs-cli` or `lark-cli`) across common user install

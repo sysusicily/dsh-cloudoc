@@ -20,6 +20,7 @@ export interface CloudocNativeOverlayProps {
   enabled?: boolean
   debounceMs?: number
   onOpenSettings?: () => void
+  onInsertNativeReference?: (node: CloudocNode, query: string) => boolean
   t?: Translator
 }
 
@@ -101,12 +102,86 @@ function selectTrailingCharsBeforeCaret(editor: HTMLElement, charCount: number):
   return range
 }
 
-export function replaceHashTokenInEditor(editor: HTMLElement, tokenLength: number, replacement: string): boolean {
-  editor.focus()
+function findLastHashTokenRange(editor: HTMLElement, tokenLength: number, query?: string): Range | null {
+  const expected = `#${query ?? ''}`
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
+  const nodes: Text[] = []
+  let current = walker.nextNode()
+  while (current) {
+    nodes.push(current as Text)
+    current = walker.nextNode()
+  }
+  if (nodes.length === 0) return null
+
+  const fullText = nodes.map((n) => n.data).join('')
+  let matchStart = -1
+  let matchEnd = -1
+
+  if (expected.length > 0) {
+    const idx = fullText.lastIndexOf(expected)
+    if (idx >= 0) {
+      matchStart = idx
+      matchEnd = idx + expected.length
+    }
+  }
+  if (matchStart < 0) {
+    const hashIdx = fullText.lastIndexOf('#')
+    if (hashIdx >= 0) {
+      matchStart = hashIdx
+      matchEnd = Math.min(fullText.length, hashIdx + Math.max(1, tokenLength))
+    }
+  }
+  if (matchStart < 0 || matchEnd <= matchStart) return null
+
+  let pos = 0
+  let startNode: Text | null = null
+  let startOffset = 0
+  let endNode: Text | null = null
+  let endOffset = 0
+
+  for (const node of nodes) {
+    const len = node.data.length
+    const nextPos = pos + len
+    if (!startNode && matchStart >= pos && matchStart <= nextPos) {
+      startNode = node
+      startOffset = matchStart - pos
+    }
+    if (!endNode && matchEnd >= pos && matchEnd <= nextPos) {
+      endNode = node
+      endOffset = matchEnd - pos
+      break
+    }
+    pos = nextPos
+  }
+
+  if (!startNode || !endNode) return null
+  const range = document.createRange()
+  range.setStart(startNode, startOffset)
+  range.setEnd(endNode, endOffset)
+  return range
+}
+
+export function replaceHashTokenInEditor(
+  editor: HTMLElement,
+  tokenLength: number,
+  replacement: string,
+  query?: string,
+): boolean {
   const sel = window.getSelection()
   if (!sel) return false
 
-  const targetRange = selectTrailingCharsBeforeCaret(editor, tokenLength)
+  let targetRange = selectTrailingCharsBeforeCaret(editor, tokenLength)
+  if (!targetRange || !targetRange.toString().startsWith('#')) {
+    targetRange = findLastHashTokenRange(editor, tokenLength, query)
+  }
+
+  editor.focus()
+
+  // Re-verify range after focus() in case Lexical reset selection to offset 0
+  if (!targetRange || !targetRange.startContainer.isConnected || !targetRange.toString().startsWith('#')) {
+    targetRange = findLastHashTokenRange(editor, tokenLength, query)
+  }
+
   if (targetRange) {
     sel.removeAllRanges()
     sel.addRange(targetRange)
@@ -146,6 +221,18 @@ export function formatInlineCloudocRef(node: CloudocNode): string {
  * Listens directly on DeepSeek's native `[data-composer-input]` contentEditable editor
  * and opens the three-column `# 云文档` panel whenever the user types `#`.
  */
+const LAST_PLATFORM_STORAGE_KEY = 'dsh-cloudoc:last-platform'
+
+function loadInitialPlatform(): CloudocProviderFilter {
+  try {
+    const saved = typeof window !== 'undefined' ? window.localStorage?.getItem(LAST_PLATFORM_STORAGE_KEY) : null
+    if (saved === 'qqdocs' || saved === 'wps' || saved === 'feishu') return saved
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'qqdocs'
+}
+
 export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactElement | null {
   const t = props.t ?? defaultTranslator
   const debounceMs = props.debounceMs ?? 300
@@ -161,7 +248,7 @@ export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactEle
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [tokenLength, setTokenLength] = useState(1)
-  const [activePlatform, setActivePlatform] = useState<CloudocProviderFilter>('all')
+  const [activePlatform, setActivePlatform] = useState<CloudocProviderFilter>(() => loadInitialPlatform())
   const [activeView, setActiveView] = useState<CloudocView>('my_docs')
   const [activeKind, setActiveKind] = useState<CloudocNodeKind | 'all'>('all')
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([{ id: null, title: t('rootFolder') }])
@@ -169,6 +256,7 @@ export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactEle
 
   const [rawItems, setRawItems] = useState<CloudocNode[]>([])
   const [loading, setLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [stale, setStale] = useState(false)
   const [cachedAt, setCachedAt] = useState<number | undefined>(undefined)
   const [providerErrors, setProviderErrors] = useState<CloudocProviderError[]>([])
@@ -183,6 +271,7 @@ export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactEle
 
   const openRef = useRef(open)
   const visibleItemsRef = useRef(visibleItems)
+  const rawItemsRef = useRef(rawItems)
   const activeIndexRef = useRef(activeIndex)
   const queryRef = useRef(query)
   const breadcrumbsRef = useRef(breadcrumbs)
@@ -190,6 +279,7 @@ export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactEle
 
   openRef.current = open
   visibleItemsRef.current = visibleItems
+  rawItemsRef.current = rawItems
   activeIndexRef.current = activeIndex
   queryRef.current = query
   breadcrumbsRef.current = breadcrumbs
@@ -210,9 +300,12 @@ export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactEle
         return
       }
 
-      const editor = editorRef.current
-      if (editor) {
-        replaceHashTokenInEditor(editor, tokenLengthRef.current, formatInlineCloudocRef(node))
+      const insertedNatively = props.onInsertNativeReference?.(node, queryRef.current) === true
+      if (!insertedNatively) {
+        const editor = editorRef.current
+        if (editor) {
+          replaceHashTokenInEditor(editor, tokenLengthRef.current, formatInlineCloudocRef(node), queryRef.current)
+        }
       }
 
       const key = citationKey(node)
@@ -238,7 +331,7 @@ export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactEle
       setOpen(false)
       setQuery('')
     },
-    [props.api, props.sessionId],
+    [props.api, props.sessionId, props.onInsertNativeReference],
   )
 
   const handleSelectNodeRef = useRef(handleSelectNode)
@@ -368,34 +461,44 @@ export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactEle
     }
   }, [props.enabled])
 
-  // Fetch cloud docs when popover is open
+  // Fetch cloud docs when popover is open (with silent background SWR revalidation for stale caches)
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setRefreshing(false)
+      return
+    }
 
     const seq = ++requestSeqRef.current
     const trimmedQuery = query.trim()
     const delay = trimmedQuery.length > 0 ? debounceMs : 0
+    const manualForceRefresh = refreshTick > 0
+    const swrThresholdMs = activePlatform === 'feishu' ? 60_000 : 5_000
+
+    const fetchPage = (forceRefresh: boolean) =>
+      trimmedQuery.length > 0
+        ? props.api.searchCloudocNodes({
+            provider: activePlatform,
+            query: trimmedQuery,
+            view: activeView,
+            forceRefresh,
+          })
+        : props.api.listCloudocNodes({
+            provider: activePlatform,
+            parentId: currentCrumb.id,
+            driveId: currentCrumb.driveId,
+            view: activeView,
+            forceRefresh,
+          })
 
     const timer = setTimeout(() => {
-      setLoading(true)
-      const forceRefresh = refreshTick > 0
-      const pending =
-        trimmedQuery.length > 0
-          ? props.api.searchCloudocNodes({
-              provider: activePlatform,
-              query: trimmedQuery,
-              view: activeView,
-              forceRefresh,
-            })
-          : props.api.listCloudocNodes({
-              provider: activePlatform,
-              parentId: currentCrumb.id,
-              driveId: currentCrumb.driveId,
-              view: activeView,
-              forceRefresh,
-            })
+      if (manualForceRefresh && rawItemsRef.current.length > 0) {
+        setRefreshing(true)
+      } else {
+        setLoading(true)
+        setRefreshing(false)
+      }
 
-      void pending
+      void fetchPage(manualForceRefresh)
         .then((res) => {
           if (seq !== requestSeqRef.current) return
           setRawItems(res.items)
@@ -403,6 +506,32 @@ export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactEle
           setCachedAt(res.cachedAt)
           setProviderErrors(res.providerErrors)
           setLoading(false)
+          setRefreshing(false)
+
+          // Silent background refresh when host returned a cached directory older than swrThresholdMs
+          const isAgedCache =
+            !manualForceRefresh &&
+            trimmedQuery.length === 0 &&
+            res.providerErrors.length === 0 &&
+            typeof res.cachedAt === 'number' &&
+            Date.now() - res.cachedAt >= swrThresholdMs
+
+          if (isAgedCache) {
+            setRefreshing(true)
+            void fetchPage(true)
+              .then((fresh) => {
+                if (seq !== requestSeqRef.current) return
+                setRawItems(fresh.items)
+                setStale(fresh.stale)
+                setCachedAt(fresh.cachedAt)
+                setProviderErrors(fresh.providerErrors)
+                setRefreshing(false)
+              })
+              .catch(() => {
+                if (seq !== requestSeqRef.current) return
+                setRefreshing(false)
+              })
+          }
         })
         .catch((err) => {
           if (seq !== requestSeqRef.current) return
@@ -416,6 +545,7 @@ export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactEle
             },
           ])
           setLoading(false)
+          setRefreshing(false)
         })
     }, delay)
 
@@ -432,6 +562,7 @@ export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactEle
         listboxId={listboxId}
         items={visibleItems}
         loading={loading}
+        refreshing={refreshing}
         stale={stale}
         cachedAt={cachedAt}
         providerErrors={providerErrors}
@@ -442,7 +573,13 @@ export function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactEle
         breadcrumbs={breadcrumbs}
         activeIndex={activeIndex}
         onChangePlatform={(p) => {
-          setActivePlatform(p)
+          const next = p === 'all' ? 'qqdocs' : p
+          setActivePlatform(next)
+          try {
+            window.localStorage?.setItem(LAST_PLATFORM_STORAGE_KEY, next)
+          } catch {
+            // Ignore storage access errors
+          }
           setBreadcrumbs([{ id: null, title: t('rootFolder') }])
           setActiveIndex(0)
           setRefreshTick(0)

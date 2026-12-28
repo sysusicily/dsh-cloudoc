@@ -21,9 +21,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
         'conversation.input.overlay': {
             kind: 'list';
             scope: 'session';
-            owner: {
-                sessionId?: string;
-            };
         };
     }
 }

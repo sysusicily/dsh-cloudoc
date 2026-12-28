@@ -19,6 +19,7 @@ export declare class WpsKdocsAdapter implements CloudocProvider {
     constructor(options: WpsKdocsAdapterOptions);
     private getCliPath;
     private runCli;
+    private ensureExecutablePermission;
     installCli(): Promise<{
         ok: boolean;
         message: string;

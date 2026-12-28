@@ -1,3 +1,4 @@
+import { chmodSync, existsSync } from 'node:fs'
 import type {
   CloudocNode,
   CloudocNodeKind,
@@ -9,6 +10,7 @@ import type { CloudocConfigStore } from '../config.js'
 import {
   CloudocUpstreamError,
   execFileSafe,
+  resolveCliBinary,
   type CloudocProvider,
   type ExecFileFn,
   type ProviderListOptions,
@@ -16,8 +18,91 @@ import {
   type ProviderSearchOptions,
 } from '../provider.js'
 
-export const LARK_CLI_INSTALL_COMMAND = 'npx @larksuite/cli@latest install && lark-cli auth login --recommend'
+export const LARK_CLI_INSTALL_COMMAND = 'npm install -g @larksuite/cli@latest'
+export const FEISHU_MINIMAL_DRIVE_SCOPE = 'drive:drive:readonly'
+export const FEISHU_MINIMAL_WIKI_SCOPES = 'drive:drive:readonly wiki:wiki:readonly wiki:space:retrieve'
 export const FEISHU_FREE_MONTHLY_QUOTA = 10_000
+
+const FEISHU_PERSONAL_POLICY_HINT =
+  '飞书平台安全策略拦截（21001）：纯个人版（豆包）账号无法直接授权自建应用。请先在飞书免费创建一个「企业/团队」（无需营业执照，个人自动成为管理员），再在该团队下创建自建应用并重新授权。'
+
+interface LarkCliErrorPayload {
+  ok?: boolean
+  error?: {
+    type?: string
+    subtype?: string
+    code?: number | string
+    message?: string
+    missing_scopes?: string[]
+  }
+}
+
+function formatLarkCliError(rawText: string): {
+  message: string
+  isPolicyBlocked: boolean
+  isMissingScope: boolean
+  isAuthError: boolean
+  isRateLimited: boolean
+} {
+  const parsed = parseJson(rawText) as LarkCliErrorPayload | string
+  const errObj = typeof parsed === 'object' && parsed !== null ? parsed.error : undefined
+  const code = errObj?.code
+  const subtype = String(errObj?.subtype ?? '').toLowerCase()
+  const baseMessage = (errObj?.message || rawText).trim()
+  const lower = `${baseMessage} ${rawText}`.toLowerCase()
+
+  const isPolicyBlocked =
+    code === 21001 ||
+    code === '21001' ||
+    code === 20087 ||
+    code === '20087' ||
+    lower.includes('21001') ||
+    lower.includes('data security policy') ||
+    lower.includes('platform policy')
+
+  if (isPolicyBlocked) {
+    return {
+      message: FEISHU_PERSONAL_POLICY_HINT,
+      isPolicyBlocked: true,
+      isMissingScope: false,
+      isAuthError: true,
+      isRateLimited: false,
+    }
+  }
+
+  const isMissingScope = subtype === 'missing_scope' || lower.includes('missing required scope')
+  if (isMissingScope) {
+    const scopes = Array.isArray(errObj?.missing_scopes) && errObj.missing_scopes.length > 0
+      ? errObj.missing_scopes.join(', ')
+      : ''
+    return {
+      message: scopes
+        ? `飞书缺少只读权限（${scopes}），请在飞书开放平台开通对应权限并发布版本后重新登录授权。`
+        : `飞书缺少只读权限：${baseMessage}`,
+      isPolicyBlocked: false,
+      isMissingScope: true,
+      isAuthError: true,
+      isRateLimited: false,
+    }
+  }
+
+  const isRateLimited =
+    lower.includes('429') || lower.includes('quota') || lower.includes('rate') || lower.includes('frequency')
+  const isAuthError =
+    lower.includes('401') ||
+    lower.includes('unauth') ||
+    lower.includes('token') ||
+    lower.includes('login') ||
+    subtype === 'not_logged_in'
+
+  return {
+    message: baseMessage,
+    isPolicyBlocked: false,
+    isMissingScope: false,
+    isAuthError,
+    isRateLimited,
+  }
+}
 
 export interface FeishuPersonalAdapterOptions {
   configStore: CloudocConfigStore
@@ -158,29 +243,40 @@ export class FeishuPersonalAdapter implements CloudocProvider {
         env: this.buildEnv(),
       })
       if (res.exitCode !== 0) {
-        const errText = (res.stderr || res.stdout || `lark-cli exited with code ${res.exitCode}`).trim()
-        const lower = errText.toLowerCase()
-        if (lower.includes('401') || lower.includes('unauth') || lower.includes('token') || lower.includes('login')) {
+        const rawErr = (res.stderr || res.stdout || `lark-cli exited with code ${res.exitCode}`).trim()
+        const classified = formatLarkCliError(rawErr)
+        if (classified.isAuthError) {
           throw new CloudocUpstreamError({
             provider: 'feishu',
             code: 'unauthenticated',
-            message: errText,
+            message: classified.message,
+            actionUrl: 'https://open.feishu.cn/app',
           })
         }
-        if (lower.includes('429') || lower.includes('quota') || lower.includes('rate') || lower.includes('frequency')) {
+        if (classified.isRateLimited) {
           throw new CloudocUpstreamError({
             provider: 'feishu',
             code: 'rate_limited',
-            message: errText,
+            message: classified.message,
           })
         }
         throw new CloudocUpstreamError({
           provider: 'feishu',
           code: 'upstream_error',
-          message: errText,
+          message: classified.message,
         })
       }
-      return parseJson(res.stdout)
+      const parsed = parseJson(res.stdout)
+      if (parsed && typeof parsed === 'object' && (parsed as LarkCliErrorPayload).ok === false) {
+        const classified = formatLarkCliError(res.stdout)
+        throw new CloudocUpstreamError({
+          provider: 'feishu',
+          code: classified.isAuthError ? 'unauthenticated' : classified.isRateLimited ? 'rate_limited' : 'upstream_error',
+          message: classified.message,
+          actionUrl: classified.isAuthError ? 'https://open.feishu.cn/app' : undefined,
+        })
+      }
+      return parsed
     } catch (error) {
       if (error instanceof CloudocUpstreamError) throw error
       const code = (error as NodeJS.ErrnoException | undefined)?.code
@@ -188,7 +284,7 @@ export class FeishuPersonalAdapter implements CloudocProvider {
         throw new CloudocUpstreamError({
           provider: 'feishu',
           code: 'missing_cli',
-          message: `lark-cli not found at "${cliPath}". Install @larksuite/cli and run \`lark-cli auth login --recommend\`.`,
+          message: `未检测到本地 lark-cli（"${cliPath}"），请先点击安装按钮或执行 npx @larksuite/cli@latest install。`,
         })
       }
       throw new CloudocUpstreamError({
@@ -199,32 +295,90 @@ export class FeishuPersonalAdapter implements CloudocProvider {
     }
   }
 
+  private ensureExecutablePermission(cliPath: string): void {
+    if (process.platform === 'win32') return
+    try {
+      const resolved = resolveCliBinary(cliPath)
+      if (existsSync(resolved.binary)) {
+        chmodSync(resolved.binary, 0o755)
+      }
+    } catch {
+      // Ignore read-only system paths
+    }
+  }
+
   async installCli(): Promise<{ ok: boolean; message: string }> {
     try {
-      const res = await this.execFile('npx', ['-y', '@larksuite/cli@latest', 'install'], {
+      const res = await this.execFile('npm', ['install', '-g', '@larksuite/cli@latest'], {
         timeoutMs: 180_000,
         env: this.buildEnv(),
       })
       if (res.exitCode !== 0) {
         return { ok: false, message: (res.stderr || res.stdout || 'lark-cli 安装失败。').trim() }
       }
+      this.ensureExecutablePermission(this.configStore.getEffectiveConfig().feishu.cliPath || 'lark-cli')
       return { ok: true, message: 'lark-cli 安装成功，现在可以点击「浏览器登录飞书」完成个人账号授权。' }
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) }
     }
   }
 
-  async loginCli(): Promise<{ ok: boolean; message: string }> {
-    const cliPath = this.configStore.getEffectiveConfig().feishu.cliPath || 'lark-cli'
+  private async syncCliAppBindingIfNeeded(cliPath: string): Promise<void> {
+    const cfg = this.configStore.getEffectiveConfig().feishu
+    if (!cfg.appId || !cfg.appSecret) return
+
     try {
-      const res = await this.execFile(cliPath, ['auth', 'login', '--recommend'], {
+      const statusRes = await this.execFile(cliPath, ['auth', 'status', '--json'], {
+        timeoutMs: 8_000,
+        env: this.buildEnv(),
+      })
+      const parsed = parseJson(statusRes.stdout) as { appId?: string }
+      if (parsed?.appId === cfg.appId) return
+    } catch {
+      // Proceed to init binding below
+    }
+
+    await this.execFile(
+      cliPath,
+      ['config', 'init', '--app-id', cfg.appId, '--app-secret-stdin', '--brand', 'feishu', '--force-init'],
+      {
+        timeoutMs: 15_000,
+        env: this.buildEnv(),
+        stdin: `${cfg.appSecret}\n`,
+      },
+    ).catch(() => {})
+  }
+
+  async loginCli(): Promise<{ ok: boolean; message: string }> {
+    const cfg = this.configStore.getEffectiveConfig().feishu
+    const cliPath = cfg.cliPath || 'lark-cli'
+    const preferredScope = cfg.enableWiki ? 'drive:drive:readonly wiki:wiki:readonly' : FEISHU_MINIMAL_DRIVE_SCOPE
+
+    try {
+      await this.syncCliAppBindingIfNeeded(cliPath)
+
+      let res = await this.execFile(cliPath, ['auth', 'login', '--scope', preferredScope], {
         timeoutMs: 300_000,
         env: this.buildEnv(),
       })
+
+      // If wiki scope wasn't enabled in the user's app yet, gracefully retry with minimal drive-only readonly scope
+      if (res.exitCode !== 0 && preferredScope !== FEISHU_MINIMAL_DRIVE_SCOPE) {
+        const firstErr = (res.stderr || res.stdout || '').trim()
+        const classified = formatLarkCliError(firstErr)
+        if (!classified.isPolicyBlocked) {
+          res = await this.execFile(cliPath, ['auth', 'login', '--scope', FEISHU_MINIMAL_DRIVE_SCOPE], {
+            timeoutMs: 300_000,
+            env: this.buildEnv(),
+          })
+        }
+      }
+
       if (res.exitCode !== 0) {
+        const rawErr = (res.stderr || res.stdout || 'lark-cli auth login failed').trim()
         return {
           ok: false,
-          message: (res.stderr || res.stdout || 'lark-cli auth login failed').trim(),
+          message: formatLarkCliError(rawErr).message,
         }
       }
       return { ok: true, message: '飞书个人账号（user_access_token）授权成功。' }
@@ -233,7 +387,7 @@ export class FeishuPersonalAdapter implements CloudocProvider {
       if (code === 'ENOENT') {
         return {
           ok: false,
-          message: `未检测到 ${cliPath}，请先运行 npx @larksuite/cli@latest install 安装后再登录。`,
+          message: `未检测到 ${cliPath}，请先点击「安装」或运行 npx @larksuite/cli@latest install 安装后再登录。`,
         }
       }
       return { ok: false, message: error instanceof Error ? error.message : String(error) }
@@ -257,15 +411,31 @@ export class FeishuPersonalAdapter implements CloudocProvider {
   }
 
   async upgradeCli(): Promise<{ ok: boolean; message: string }> {
+    const cliPath = this.configStore.getEffectiveConfig().feishu.cliPath || 'lark-cli'
     try {
-      const res = await this.execFile('npx', ['-y', '@larksuite/cli@latest', 'install'], {
-        timeoutMs: 120_000,
+      // Prefer official `lark-cli update --json` which preserves ~/.lark-cli profiles, Keychain DPoP keys, and OAuth tokens
+      const selfUpdate = await this.execFile(cliPath, ['update', '--json'], {
+        timeoutMs: 180_000,
         env: this.buildEnv(),
       })
+      this.ensureExecutablePermission(cliPath)
+      if (selfUpdate.exitCode === 0) {
+        return { ok: true, message: 'lark-cli 已更新至最新版本，原有授权与登录态保持有效。' }
+      }
+    } catch {
+      // Fallback to npm global upgrade below
+    }
+
+    try {
+      const res = await this.execFile('npm', ['install', '-g', '@larksuite/cli@latest'], {
+        timeoutMs: 180_000,
+        env: this.buildEnv(),
+      })
+      this.ensureExecutablePermission(cliPath)
       if (res.exitCode !== 0) {
         return { ok: false, message: (res.stderr || res.stdout || 'lark-cli upgrade failed').trim() }
       }
-      return { ok: true, message: 'lark-cli 已更新至最新版本。' }
+      return { ok: true, message: 'lark-cli 已更新至最新版本，原有授权与登录态保持有效。' }
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) }
     }
@@ -283,28 +453,71 @@ export class FeishuPersonalAdapter implements CloudocProvider {
         timeoutMs: 8_000,
         env: this.buildEnv(),
       })
-      const parsed = parseJson(res.stdout) as { authenticated?: boolean; logged_in?: boolean; user?: string; name?: string }
-      const ok = res.exitCode === 0 && (parsed?.authenticated === true || parsed?.logged_in === true)
-      if (ok) {
+      const parsed = parseJson(res.stdout) as {
+        appId?: string
+        authenticated?: boolean
+        logged_in?: boolean
+        user?: string
+        name?: string
+        identities?: {
+          user?: {
+            status?: string
+            available?: boolean
+            verified?: boolean
+            userName?: string
+            tokenStatus?: string
+          }
+          bot?: {
+            status?: string
+            message?: string
+          }
+        }
+      }
+      const user = parsed?.identities?.user
+      const userReady =
+        user?.status === 'ready' &&
+        user?.available === true &&
+        user?.verified !== false &&
+        user?.tokenStatus !== 'expired'
+      const legacyOk = res.exitCode === 0 && (parsed?.authenticated === true || parsed?.logged_in === true)
+      if (userReady || legacyOk) {
         return {
           provider: 'feishu',
           state: 'connected',
           transport: 'lark-cli (user_access_token)',
-          accountLabel: parsed.user || parsed.name || '飞书个人账号 (BYO)',
+          accountLabel: parsed.user || parsed.name || user?.userName || '飞书个人账号 (BYO)',
           quotaHint,
           quotaWarning,
           installCommand: LARK_CLI_INSTALL_COMMAND,
           checkedAt: Date.now(),
         }
       }
-      if (!cfg.appId || !cfg.appSecret) {
+
+      const rawStatusText = `${res.stdout} ${res.stderr} ${parsed?.identities?.bot?.message ?? ''}`
+      const classified = formatLarkCliError(rawStatusText)
+      if (classified.isPolicyBlocked) {
+        return {
+          provider: 'feishu',
+          state: 'error',
+          transport: 'lark-cli (BYO)',
+          quotaHint,
+          quotaWarning,
+          message: classified.message,
+          actionUrl: 'https://open.feishu.cn/app',
+          installCommand: LARK_CLI_INSTALL_COMMAND,
+          checkedAt: Date.now(),
+        }
+      }
+
+      if (!cfg.appId && !cfg.appSecret && !parsed?.appId) {
         return {
           provider: 'feishu',
           state: 'unconfigured',
           transport: 'lark-cli (BYO)',
           quotaHint,
           quotaWarning,
-          message: '请填写个人免费自建应用 App ID / App Secret，并执行 `lark-cli auth login --recommend` 授权。',
+          message:
+            '请先在飞书免费创建「企业/团队」（免营业执照），再创建自建应用填入 App ID / App Secret 并完成只读授权。',
           actionUrl: 'https://open.feishu.cn/app',
           installCommand: LARK_CLI_INSTALL_COMMAND,
           checkedAt: Date.now(),
@@ -316,7 +529,7 @@ export class FeishuPersonalAdapter implements CloudocProvider {
         transport: 'lark-cli (BYO)',
         quotaHint,
         quotaWarning,
-        message: '未检测到有效的 user_access_token，请在终端执行 `lark-cli auth login --recommend`。',
+        message: '未检测到有效的个人登录态（user_access_token），请点击「浏览器登录飞书」完成只读授权。',
         actionUrl: 'https://open.feishu.cn/app',
         installCommand: LARK_CLI_INSTALL_COMMAND,
         checkedAt: Date.now(),
@@ -355,7 +568,7 @@ export class FeishuPersonalAdapter implements CloudocProvider {
 
   async listChildren(options: ProviderListOptions): Promise<ProviderListPage> {
     const cfg = this.configStore.getEffectiveConfig().feishu
-    const args = ['drive', 'files', 'list', '--json', '--page-size', '50']
+    const args = ['drive', 'files', 'list', '--as', 'user', '--json', '--page-size', '50']
     if (options.parentId) {
       args.push('--folder-token', options.parentId)
     }
@@ -369,17 +582,17 @@ export class FeishuPersonalAdapter implements CloudocProvider {
       .map((row) => normalizeFeishuNode(row, options.parentId ?? null))
       .filter((n): n is CloudocNode => n !== null)
 
-    // Optionally include personal Wiki spaces at root; gracefully degrade if wiki:wiki.readonly is missing
+    // Optionally include personal Wiki spaces at root; gracefully degrade if wiki scopes are missing
     if (!options.parentId && options.view === 'my_docs' && cfg.enableWiki) {
       try {
-        const wikiRaw = await this.runLarkCli(['wiki', 'spaces', 'list', '--json', '--page-size', '20'])
+        const wikiRaw = await this.runLarkCli(['wiki', '+space-list', '--as', 'user', '--json', '--page-size', '20'])
         const { rows: wikiRows } = extractFiles(wikiRaw)
         for (const wRow of wikiRows) {
           const node = normalizeFeishuNode(wRow, null, 'wiki')
           if (node) items.push(node)
         }
       } catch {
-        // Graceful degradation when wiki:wiki.readonly permission is not granted
+        // Graceful degradation when wiki:space:retrieve / wiki:wiki:readonly permission is not granted
       }
     }
 
@@ -387,16 +600,46 @@ export class FeishuPersonalAdapter implements CloudocProvider {
   }
 
   async search(options: ProviderSearchOptions): Promise<ProviderListPage> {
-    const raw = await this.runLarkCli(['drive', 'files', 'search', '--query', options.query, '--json'])
-    const { rows, nextCursor } = extractFiles(raw)
-    return {
-      items: rows.map((row) => normalizeFeishuNode(row, null)).filter((n): n is CloudocNode => n !== null),
-      nextCursor,
+    try {
+      const raw = await this.runLarkCli(['drive', '+search', '--as', 'user', '--query', options.query, '--json'])
+      const { rows, nextCursor } = extractFiles(raw)
+      return {
+        items: rows.map((row) => normalizeFeishuNode(row, null)).filter((n): n is CloudocNode => n !== null),
+        nextCursor,
+      }
+    } catch (error) {
+      // Fallback to local root listing filter when search:docs:read scope is not enabled on the user's BYO app
+      if (error instanceof CloudocUpstreamError && error.message.includes('search:docs:read')) {
+        const root = await this.listChildren({ parentId: null, view: 'my_docs' })
+        const needle = options.query.trim().toLowerCase()
+        return {
+          items: root.items.filter((item) => item.title.toLowerCase().includes(needle)),
+        }
+      }
+      throw error
     }
   }
 
   async readContent(request: CloudocReadRequest): Promise<CloudocReadResult> {
-    const raw = await this.runLarkCli(['docx', 'read', request.id, '--format', 'markdown', '--json'])
+    let raw: unknown
+    try {
+      raw = await this.runLarkCli([
+        'docs',
+        '+fetch',
+        '--as',
+        'user',
+        '--doc',
+        request.url || request.id,
+        '--doc-format',
+        'markdown',
+      ])
+    } catch (error) {
+      if (error instanceof CloudocUpstreamError && error.code === 'unauthenticated') {
+        throw error
+      }
+      // Fallback for older lark-cli versions
+      raw = await this.runLarkCli(['docx', 'read', request.id, '--format', 'markdown', '--json'])
+    }
     let content = ''
     let title: string | undefined
     if (typeof raw === 'string') {

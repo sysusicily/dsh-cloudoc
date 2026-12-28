@@ -8,14 +8,10 @@ export interface CloudocNativeOverlayProps {
     enabled?: boolean;
     debounceMs?: number;
     onOpenSettings?: () => void;
+    onInsertNativeReference?: (node: CloudocNode, query: string) => boolean;
     t?: Translator;
 }
-export declare function replaceHashTokenInEditor(editor: HTMLElement, tokenLength: number, replacement: string): boolean;
+export declare function replaceHashTokenInEditor(editor: HTMLElement, tokenLength: number, replacement: string, query?: string): boolean;
 export declare function formatInlineCloudocRef(node: CloudocNode): string;
-/**
- * Zero-footprint overlay mounted inside DSH's `conversation.input.overlay` slot.
- * Listens directly on DeepSeek's native `[data-composer-input]` contentEditable editor
- * and opens the three-column `# 云文档` panel whenever the user types `#`.
- */
 export declare function CloudocNativeOverlay(props: CloudocNativeOverlayProps): ReactElement | null;
 //# sourceMappingURL=CloudocNativeOverlay.d.ts.map

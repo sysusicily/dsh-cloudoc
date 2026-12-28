@@ -32,6 +32,26 @@ describe('Phase 3 — FeishuPersonalAdapter', () => {
     expect(adapter.getCacheTtlMs()).toBe(15 * 60 * 1000)
   })
 
+  it('recognizes the identities.user status returned by current lark-cli versions', async () => {
+    const store = makeStore()
+    store.saveSettings({ feishu: { appId: 'cli_123456', appSecret: 'sec_999999' } })
+    const execMock: ExecFileFn = vi.fn(async () => ({
+      stdout: JSON.stringify({
+        identity: 'user',
+        verified: true,
+        identities: {
+          user: { status: 'ready', available: true, verified: true, userName: '用户506078' },
+        },
+      }),
+      stderr: '',
+      exitCode: 0,
+    }))
+    const adapter = new FeishuPersonalAdapter({ configStore: store, execFile: execMock })
+    const status = await adapter.probe()
+    expect(status.state).toBe('connected')
+    expect(status.accountLabel).toBe('用户506078')
+  })
+
   it('lists personal drive lazily, gracefully degrades when wiki permission is denied, and flags quota warning', async () => {
     const store = makeStore()
     store.saveSettings({ feishu: { appId: 'cli_123456', appSecret: 'sec_999999', enableWiki: true } })
@@ -40,7 +60,9 @@ describe('Phase 3 — FeishuPersonalAdapter', () => {
       if (args[0] === 'auth') {
         return { stdout: JSON.stringify({ authenticated: true, user: 'Alice' }), stderr: '', exitCode: 0 }
       }
-      if (args[0] === 'drive' && args[2] === 'list') {
+      if (args[0] === 'drive' && args[1] === 'files' && args[2] === 'list') {
+        expect(args).toContain('--as')
+        expect(args).toContain('user')
         return {
           stdout: JSON.stringify({
             data: {
@@ -55,16 +77,20 @@ describe('Phase 3 — FeishuPersonalAdapter', () => {
         }
       }
       if (args[0] === 'wiki') {
-        return { stdout: '', stderr: 'Permission denied: wiki:wiki.readonly missing', exitCode: 1 }
+        return { stdout: '', stderr: 'Permission denied: wiki:wiki:readonly missing', exitCode: 1 }
       }
-      if (args[0] === 'drive' && args[2] === 'search') {
+      if (args[0] === 'drive' && args[1] === '+search') {
+        expect(args).toContain('--as')
+        expect(args).toContain('user')
         return {
           stdout: JSON.stringify({ data: { files: [{ token: 'docx_fs', name: '架构设计', type: 'docx' }] } }),
           stderr: '',
           exitCode: 0,
         }
       }
-      if (args[0] === 'docx' && args[1] === 'read') {
+      if (args[0] === 'docs' && args[1] === '+fetch') {
+        expect(args).toContain('--as')
+        expect(args).toContain('user')
         return {
           stdout: JSON.stringify({ data: { title: '架构设计', markdown: '# 飞书架构文档' } }),
           stderr: '',
@@ -112,5 +138,69 @@ describe('Phase 3 — FeishuPersonalAdapter', () => {
     // Reloading config store from disk retains persisted monthly call count
     const store2 = new CloudocConfigStore({ profileDir: dir, env: {} })
     expect(store2.getFeishuMonthlyCalls()).toBe(1)
+  })
+
+  it('syncs app credentials via stdin, requests minimal readonly scopes, and explains 21001 policy block clearly', async () => {
+    const store = makeStore()
+    store.saveSettings({ feishu: { appId: 'cli_new_app', appSecret: 'sec_new_secret', enableWiki: true } })
+
+    const calls: Array<{ args: string[]; stdin?: string }> = []
+    const execMock: ExecFileFn = vi.fn(async (_cmd, args, opts) => {
+      calls.push({ args, stdin: opts?.stdin })
+      if (args[0] === 'auth' && args[1] === 'status') {
+        return { stdout: JSON.stringify({ appId: 'cli_old_app' }), stderr: '', exitCode: 0 }
+      }
+      if (args[0] === 'config' && args[1] === 'init') {
+        return { stdout: '{"ok":true}', stderr: '', exitCode: 0 }
+      }
+      if (args[0] === 'auth' && args[1] === 'login') {
+        return {
+          stdout: JSON.stringify({
+            ok: false,
+            error: {
+              type: 'policy',
+              subtype: 'access_denied',
+              code: 21001,
+              message: 'The requested scope is blocked by data security policy.',
+            },
+          }),
+          stderr: '',
+          exitCode: 3,
+        }
+      }
+      return { stdout: '{}', stderr: '', exitCode: 0 }
+    })
+
+    const adapter = new FeishuPersonalAdapter({ configStore: store, execFile: execMock })
+    const loginRes = await adapter.loginCli()
+
+    expect(loginRes.ok).toBe(false)
+    expect(loginRes.message).toContain('21001')
+    expect(loginRes.message).toContain('企业/团队')
+    // Must sync config via --app-secret-stdin and never pass --recommend
+    const initCall = calls.find((c) => c.args[0] === 'config' && c.args[1] === 'init')
+    expect(initCall?.args).toContain('--app-secret-stdin')
+    expect(initCall?.stdin).toBe('sec_new_secret\n')
+    const loginCall = calls.find((c) => c.args[0] === 'auth' && c.args[1] === 'login')
+    expect(loginCall?.args).toContain('--scope')
+    expect(loginCall?.args).not.toContain('--recommend')
+  })
+
+  it('upgrades lark-cli via official `lark-cli update --json` without clearing credentials or login state', async () => {
+    const store = makeStore()
+    store.saveSettings({ feishu: { appId: 'cli_keep_me', appSecret: 'sec_keep_me' } })
+    const execMock = vi.fn<ExecFileFn>(async (_cmd, args) => {
+      if (args[0] === 'update' && args[1] === '--json') {
+        return { stdout: '{"ok":true}', stderr: '', exitCode: 0 }
+      }
+      return { stdout: '{}', stderr: '', exitCode: 0 }
+    })
+
+    const adapter = new FeishuPersonalAdapter({ configStore: store, execFile: execMock })
+    const res = await adapter.upgradeCli()
+    expect(res.ok).toBe(true)
+    expect(res.message).toContain('授权')
+    expect(store.getEffectiveConfig().feishu.appId).toBe('cli_keep_me')
+    expect(store.getEffectiveConfig().feishu.appSecret).toBe('sec_keep_me')
   })
 })
