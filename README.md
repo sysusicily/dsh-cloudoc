@@ -6,6 +6,7 @@
   <p>
     <a href="#-quick-start"><strong>Quick Start</strong></a> ·
     <a href="./README_CN.md">简体中文</a> ·
+    <a href="https://github.com/sysusicily/dsh-cloudoc/releases/latest">Latest Release</a> ·
     <a href="https://github.com/sysusicily/dsh-cloudoc/issues">Report Bug</a> ·
     <a href="https://github.com/sysusicily/dsh-cloudoc/discussions">Discussions</a>
   </p>
@@ -13,7 +14,7 @@
   <p>
     <a href="https://github.com/sysusicily/dsh-cloudoc/stargazers"><img src="https://img.shields.io/github/stars/sysusicily/dsh-cloudoc?style=flat-square" alt="Stars" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-11654f?style=flat-square" alt="License: Apache-2.0" /></a>
-    <a href="https://github.com/sysusicily/dsh-cloudoc/releases"><img src="https://img.shields.io/badge/version-0.1.0-0f8a6c?style=flat-square" alt="Version 0.1.0" /></a>
+    <a href="https://github.com/sysusicily/dsh-cloudoc/releases/latest"><img src="https://img.shields.io/github/v/release/sysusicily/dsh-cloudoc?style=flat-square&color=0f8a6c" alt="Latest Release" /></a>
     <img src="https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.5-3b5bdb?style=flat-square" alt="DSH >= 0.2.2-rc.5" />
     <img src="https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 20" />
   </p>
@@ -73,21 +74,29 @@ flowchart LR
 
 > **New to DeepSeek Harness?** Launch a zero-install Web workbench first with `npx @deepseek-ai/dsh web` (Node.js ≥ 20). Always install via `dsh plugin add` (or DSH UI **Plugins → Add Plugin**).
 
-### Option 1: Direct GitHub Install (Recommended — prebuilt `lib/` included)
-```bash
-# 1. Install into DeepSeek Harness (no local compile needed)
-dsh plugin --profile web add github:sysusicily/dsh-cloudoc
-
-# 2. Launch DSH Web (or restart DSH Desktop)
-dsh web
-
-# 3. Open "My Cloud Docs" in the left sidebar → run "AI Guided Setup", then type # in any chat!
-```
-
-### Option 2: Zero-CLI Install via DSH UI
+### Option 1: Direct Release Install (Recommended — no Git required!)
 1. Open **Plugins → Add Plugin** in the DSH left sidebar.
-2. Paste `https://github.com/sysusicily/dsh-cloudoc` and click **Install**.
-3. Open **My Cloud Docs** in the sidebar to connect Tencent Docs, WPS KDocs, Feishu Docs, or DingTalk Docs.
+2. Paste the latest Release `.tgz` URL (works on Windows & macOS without local Git) and click **Install**:
+   ```text
+   https://github.com/sysusicily/dsh-cloudoc/releases/latest/download/dsh-cloudoc.tgz
+   ```
+   Or install via CLI:
+   ```bash
+   # 1. Install from latest GitHub Release (no local Git required)
+   dsh plugin --profile web add https://github.com/sysusicily/dsh-cloudoc/releases/latest/download/dsh-cloudoc.tgz
+
+   # 2. Launch DSH Web (or restart DSH Desktop)
+   dsh web
+   ```
+3. Open **My Cloud Docs** in the sidebar → run **AI Guided Setup**, then type `#` in any chat!
+
+> You can also download `dsh-cloudoc-0.1.0.tgz` from the [Releases](https://github.com/sysusicily/dsh-cloudoc/releases) page and install it from a local file path.
+
+### Option 2: Direct GitHub Install (requires Git, prebuilt `lib/` included)
+```bash
+dsh plugin --profile web add github:sysusicily/dsh-cloudoc
+```
+Or paste `https://github.com/sysusicily/dsh-cloudoc` in **Plugins → Add Plugin**.
 
 ### Option 3: From Source (Local Development)
 ```bash
