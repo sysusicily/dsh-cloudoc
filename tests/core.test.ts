@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -655,5 +655,68 @@ describe('Phase 0 — Core Cache, Config, MCP Client, Service, and Tool', () => 
         }
       }
     }
+  })
+
+  it('shares config directory across profiles and migrates legacy per-profile credentials without losing tokens', () => {
+    const dshHome = makeTempDir()
+    const env = { DSH_HOME: dshHome }
+
+    // Different profileContext dirs should resolve to the same shared directory
+    const webCtx = { profileContext: { dir: join(dshHome, 'profiles', 'web') } }
+    const desktopCtx = { profileContext: { dir: join(dshHome, 'profiles', 'desktop') } }
+    const sharedDir = resolveProfileDirectory(webCtx, env)
+    expect(sharedDir).toBe(join(dshHome, 'plugins', 'dsh-cloudoc'))
+    expect(resolveProfileDirectory(desktopCtx, env)).toBe(sharedDir)
+
+    // Explicit env override still takes precedence
+    expect(resolveProfileDirectory(desktopCtx, { ...env, DSH_CLOUDOC_PROFILE_DIR: '/custom/cloudoc' })).toBe(
+      '/custom/cloudoc',
+    )
+
+    // Prepare legacy web config (older, has real token) and desktop config (newer, empty token)
+    const webLegacyFile = join(dshHome, 'profiles', 'web', 'dsh-cloudoc', 'dsh-cloudoc.json')
+    const desktopLegacyFile = join(dshHome, 'profiles', 'desktop', 'dsh-cloudoc', 'dsh-cloudoc.json')
+    mkdirSync(join(dshHome, 'profiles', 'web', 'dsh-cloudoc'), { recursive: true })
+    mkdirSync(join(dshHome, 'profiles', 'desktop', 'dsh-cloudoc'), { recursive: true })
+
+    writeFileSync(
+      webLegacyFile,
+      JSON.stringify({
+        qqdocs: { token: 'legacy-web-qq-token-123456', endpoint: 'https://docs.qq.com/openapi/mcp' },
+        feishu: { appId: 'cli_web_app', appSecret: 'sec_web_app' },
+        cacheTtlMinutes: 10,
+      }),
+      'utf8',
+    )
+    writeFileSync(
+      desktopLegacyFile,
+      JSON.stringify({
+        qqdocs: { token: '', endpoint: 'https://docs.qq.com/openapi/mcp' },
+        feishu: { appId: '', appSecret: '' },
+        cacheTtlMinutes: 15,
+      }),
+      'utf8',
+    )
+
+    const olderTime = new Date('2026-12-30T06:00:00Z')
+    const newerTime = new Date('2027-01-01T12:00:00Z')
+    utimesSync(webLegacyFile, olderTime, olderTime)
+    utimesSync(desktopLegacyFile, newerTime, newerTime)
+
+    // First load on shared dir migrates and persists into shared dsh-cloudoc.json
+    const store = new CloudocConfigStore({ profileDir: sharedDir, env })
+    expect(store.filePath).toBe(join(sharedDir, 'dsh-cloudoc.json'))
+    expect(existsSync(store.filePath)).toBe(true)
+
+    const eff = store.getEffectiveConfig()
+    expect(eff.qqdocs.token).toBe('legacy-web-qq-token-123456')
+    expect(eff.feishu.appId).toBe('cli_web_app')
+    expect(eff.feishu.appSecret).toBe('sec_web_app')
+    expect(eff.cacheTtlMinutes).toBe(15)
+
+    // Clearing token later persists to shared file and is NOT overwritten by legacy files on reload
+    store.saveSettings({ qqdocs: { token: '' } })
+    const reloaded = new CloudocConfigStore({ profileDir: sharedDir, env })
+    expect(reloaded.getEffectiveConfig().qqdocs.token).toBe('')
   })
 })

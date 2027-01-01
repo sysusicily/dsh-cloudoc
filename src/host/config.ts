@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -143,69 +143,131 @@ function mergeConfig(base: CloudocStoredConfig, raw: Partial<CloudocStoredConfig
   }
 }
 
-export function resolveProfileDirectory(ctx?: unknown): string {
-  const envDir = process.env.DSH_CLOUDOC_PROFILE_DIR
+function mergeLegacyConfig(base: CloudocStoredConfig, raw: Partial<CloudocStoredConfig>): CloudocStoredConfig {
+  const merged = mergeConfig(base, raw)
+  return {
+    ...merged,
+    qqdocs: {
+      ...merged.qqdocs,
+      token: merged.qqdocs.token || base.qqdocs.token,
+    },
+    feishu: {
+      ...merged.feishu,
+      appId: merged.feishu.appId || base.feishu.appId,
+      appSecret: merged.feishu.appSecret || base.feishu.appSecret,
+    },
+    dingtalk: {
+      ...merged.dingtalk,
+      profile: merged.dingtalk.profile || base.dingtalk.profile,
+    },
+  }
+}
+
+function resolveDshHome(env: NodeJS.ProcessEnv = process.env): string {
+  const dshHome = env.DSH_HOME
+  if (dshHome && dshHome.trim().length > 0) {
+    return dshHome.trim()
+  }
+  return join(homedir(), '.dsh')
+}
+
+function resolveDefaultSharedDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(resolveDshHome(env), 'plugins', 'dsh-cloudoc')
+}
+
+/**
+ * Resolves the local directory for `dsh-cloudoc.json`.
+ *
+ * Uses a shared directory across DSH profiles (`desktop`, `web`, `headless`, etc.)
+ * so personal cloud-doc credentials (e.g. Tencent Docs MCP token) configured once
+ * work everywhere on the same machine, matching how WPS/Feishu/DingTalk CLIs share
+ * local auth state. Set `DSH_CLOUDOC_PROFILE_DIR` to override with a custom path.
+ */
+export function resolveProfileDirectory(_ctx?: unknown, env: NodeJS.ProcessEnv = process.env): string {
+  const envDir = env.DSH_CLOUDOC_PROFILE_DIR
   if (envDir && envDir.trim().length > 0) return envDir.trim()
 
-  if (ctx && typeof ctx === 'object') {
-    const getter = ctx as { get?: (name: string, required?: boolean) => unknown }
-    try {
-      const profileCtx =
-        typeof getter.get === 'function'
-          ? (getter.get('profileContext', false) as { dir?: unknown } | undefined)
-          : (ctx as { profileContext?: { dir?: unknown } }).profileContext
-      if (typeof profileCtx?.dir === 'string' && profileCtx.dir.trim().length > 0) {
-        return join(profileCtx.dir.trim(), 'dsh-cloudoc')
-      }
-    } catch {
-      // Ignore missing Cordis injected service
-    }
-    try {
-      const maybeBase =
-        typeof getter.get === 'function'
-          ? getter.get('baseDir', false)
-          : (ctx as { baseDir?: unknown }).baseDir
-      if (typeof maybeBase === 'string' && maybeBase.trim().length > 0) {
-        return join(maybeBase.trim(), 'dsh-cloudoc')
-      }
-    } catch {
-      // Ignore missing Cordis injected service
-    }
-  }
-
-  const dshHome = process.env.DSH_HOME
-  if (dshHome && dshHome.trim().length > 0) {
-    const profile =
-      process.env.DSH_PROFILE && process.env.DSH_PROFILE.trim().length > 0
-        ? process.env.DSH_PROFILE.trim()
-        : 'default'
-    return join(dshHome.trim(), 'profiles', profile, 'dsh-cloudoc')
-  }
-
-  return join(homedir(), '.dsh', 'plugins', 'dsh-cloudoc')
+  return resolveDefaultSharedDir(env)
 }
 
 export class CloudocConfigStore {
   readonly filePath: string
   private readonly env: NodeJS.ProcessEnv
+  private readonly legacyProfilesRoot?: string
   private state: CloudocStoredConfig
 
-  constructor(options?: { profileDir?: string; filePath?: string; env?: NodeJS.ProcessEnv }) {
+  constructor(options?: {
+    profileDir?: string
+    filePath?: string
+    env?: NodeJS.ProcessEnv
+    legacyProfilesRoot?: string
+  }) {
     this.env = options?.env ?? process.env
-    const baseDir = options?.profileDir ?? resolveProfileDirectory()
+    const defaultSharedDir = resolveDefaultSharedDir(this.env)
+    const baseDir = options?.profileDir ?? resolveProfileDirectory(undefined, this.env)
     this.filePath = options?.filePath ?? join(baseDir, 'dsh-cloudoc.json')
+    this.legacyProfilesRoot =
+      options?.legacyProfilesRoot ??
+      (!options?.filePath && baseDir === defaultSharedDir ? join(resolveDshHome(this.env), 'profiles') : undefined)
     this.state = this.loadFromDisk()
   }
 
   private loadFromDisk(): CloudocStoredConfig {
     const defaults = createDefaultConfig()
-    if (!existsSync(this.filePath)) return defaults
-    try {
-      const parsed = JSON.parse(readFileSync(this.filePath, 'utf8')) as Partial<CloudocStoredConfig>
-      return mergeConfig(defaults, parsed)
-    } catch {
-      return defaults
+    if (existsSync(this.filePath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(this.filePath, 'utf8')) as Partial<CloudocStoredConfig>
+        return mergeConfig(defaults, parsed)
+      } catch {
+        return defaults
+      }
     }
+    const migrated = this.migrateFromLegacyProfiles(defaults)
+    if (migrated) {
+      this.state = migrated
+      try {
+        this.persist()
+      } catch {
+        // Ignore persistence errors during best-effort migration
+      }
+      return migrated
+    }
+    return defaults
+  }
+
+  private migrateFromLegacyProfiles(defaults: CloudocStoredConfig): CloudocStoredConfig | undefined {
+    if (!this.legacyProfilesRoot || !existsSync(this.legacyProfilesRoot)) return undefined
+
+    let entries: string[]
+    try {
+      entries = readdirSync(this.legacyProfilesRoot)
+    } catch {
+      return undefined
+    }
+
+    const candidates: Array<{ mtimeMs: number; parsed: Partial<CloudocStoredConfig> }> = []
+    for (const entry of entries) {
+      const legacyFile = join(this.legacyProfilesRoot, entry, 'dsh-cloudoc', 'dsh-cloudoc.json')
+      if (!existsSync(legacyFile)) continue
+      try {
+        const mtimeMs = statSync(legacyFile).mtimeMs
+        const parsed = JSON.parse(readFileSync(legacyFile, 'utf8')) as Partial<CloudocStoredConfig>
+        if (parsed && typeof parsed === 'object') {
+          candidates.push({ mtimeMs, parsed })
+        }
+      } catch {
+        // Skip unreadable or malformed legacy config files
+      }
+    }
+
+    if (candidates.length === 0) return undefined
+    candidates.sort((a, b) => a.mtimeMs - b.mtimeMs)
+
+    let merged = defaults
+    for (const item of candidates) {
+      merged = mergeLegacyConfig(merged, item.parsed)
+    }
+    return merged
   }
 
   private persist(): void {

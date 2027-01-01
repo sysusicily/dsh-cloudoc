@@ -43,17 +43,28 @@ export interface CloudocStoredConfig {
 }
 export declare function currentYearMonth(now?: Date): string;
 export declare function createDefaultConfig(): CloudocStoredConfig;
-export declare function resolveProfileDirectory(ctx?: unknown): string;
+/**
+ * Resolves the local directory for `dsh-cloudoc.json`.
+ *
+ * Uses a shared directory across DSH profiles (`desktop`, `web`, `headless`, etc.)
+ * so personal cloud-doc credentials (e.g. Tencent Docs MCP token) configured once
+ * work everywhere on the same machine, matching how WPS/Feishu/DingTalk CLIs share
+ * local auth state. Set `DSH_CLOUDOC_PROFILE_DIR` to override with a custom path.
+ */
+export declare function resolveProfileDirectory(_ctx?: unknown, env?: NodeJS.ProcessEnv): string;
 export declare class CloudocConfigStore {
     readonly filePath: string;
     private readonly env;
+    private readonly legacyProfilesRoot?;
     private state;
     constructor(options?: {
         profileDir?: string;
         filePath?: string;
         env?: NodeJS.ProcessEnv;
+        legacyProfilesRoot?: string;
     });
     private loadFromDisk;
+    private migrateFromLegacyProfiles;
     private persist;
     /**
      * Returns effective config with environment variable overrides applied.
