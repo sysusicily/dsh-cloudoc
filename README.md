@@ -76,10 +76,10 @@ flowchart LR
 
 ### Option 1: Install from npm (Recommended — supports version list & updates in DSH UI)
 1. Open **Plugins → Add Plugin** in the DSH left sidebar.
-2. Search/enter `@sysusicily/dsh-cloudoc` and click **Install**.
+2. Search/enter `@sysusicily/dsh-cloudoc` (recommended; unscoped `dsh-cloudoc` also works) and click **Install**.
    Or install via CLI:
    ```bash
-   # 1. Install by package name into DeepSeek Harness
+   # 1. Install by package name into DeepSeek Harness (unscoped `dsh-cloudoc` also works)
    dsh plugin --profile web add @sysusicily/dsh-cloudoc
 
    # 2. Launch DSH Web (or restart DSH Desktop)
@@ -158,7 +158,7 @@ cp .env.example .env && pnpm run dev:web
 # Uninstall
 dsh plugin --profile <profile> remove @sysusicily/dsh-cloudoc
 
-# Publish to npm (auto-bumps patch version, typechecks, tests, builds, and publishes)
+# Publish to npm (auto-bumps patch version, typechecks, tests, builds, and dual-publishes scoped + unscoped)
 ./scripts/publish-npm.sh
 
 # Publish to dsh-market (requires gh auth login)

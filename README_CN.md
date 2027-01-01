@@ -76,10 +76,10 @@ flowchart LR
 
 ### 方式 1：从 npm 安装（推荐，DSH 插件页支持查看版本与一键更新）
 1. 在 DSH 左侧栏点击 **插件 → 添加插件**。
-2. 搜索或输入 `@sysusicily/dsh-cloudoc` 并点击 **安装**。
+2. 搜索或输入 `@sysusicily/dsh-cloudoc`（推荐；不带 scope 的 `dsh-cloudoc` 同样可用）并点击 **安装**。
    或通过命令行安装：
    ```bash
-   # 1. 按 npm 包名安装到 DeepSeek Harness
+   # 1. 按 npm 包名安装到 DeepSeek Harness（不带 scope 的 `dsh-cloudoc` 同样可用）
    dsh plugin --profile web add @sysusicily/dsh-cloudoc
 
    # 2. 启动 DSH Web（桌面端请重启 App）
@@ -158,7 +158,7 @@ cp .env.example .env && pnpm run dev:web
 # 卸载
 dsh plugin --profile <profile> remove @sysusicily/dsh-cloudoc
 
-# 一键发布到 npm（自动递增 patch 版本、类型检查、测试、构建并推送）
+# 一键发布到 npm（自动递增 patch 版本、类型检查、测试、构建并同步推送带/不带 scope 双包）
 ./scripts/publish-npm.sh
 
 # 发布到 dsh-market（需提前 gh auth login）
