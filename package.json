@@ -1,6 +1,6 @@
 {
   "name": "@sysusicily/dsh-cloudoc",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DeepSeek Harness standalone plugin for referencing personal cloud documents (Tencent Docs, WPS KDocs, Feishu Docs) via # mention panel and on-demand reading.",
   "license": "Apache-2.0",
   "repository": {
