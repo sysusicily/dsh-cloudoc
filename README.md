@@ -98,7 +98,7 @@ flowchart LR
    dsh plugin --profile web add https://github.com/sysusicily/dsh-cloudoc/releases/latest/download/dsh-cloudoc.tgz
    ```
 
-> You can also download `dsh-cloudoc-0.1.0.tgz` from the [Releases](https://github.com/sysusicily/dsh-cloudoc/releases) page and install it from a local file path.
+> You can also download `dsh-cloudoc-0.1.1.tgz` from the [Releases](https://github.com/sysusicily/dsh-cloudoc/releases) page and install it from a local file path.
 
 ### Option 3: Direct GitHub Install (requires Git, prebuilt `lib/` included)
 ```bash
