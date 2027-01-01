@@ -14,7 +14,7 @@
   <p>
     <a href="https://github.com/sysusicily/dsh-cloudoc/stargazers"><img src="https://img.shields.io/github/stars/sysusicily/dsh-cloudoc?style=flat-square" alt="Stars" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-11654f?style=flat-square" alt="License: Apache-2.0" /></a>
-    <a href="https://github.com/sysusicily/dsh-cloudoc/releases/latest"><img src="https://img.shields.io/github/v/release/sysusicily/dsh-cloudoc?style=flat-square&color=0f8a6c" alt="Latest Release" /></a>
+    <a href="https://www.npmjs.com/package/@sysusicily/dsh-cloudoc"><img src="https://img.shields.io/npm/v/@sysusicily/dsh-cloudoc?style=flat-square&color=0f8a6c" alt="npm version" /></a>
     <img src="https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.5-3b5bdb?style=flat-square" alt="DSH >= 0.2.2-rc.5" />
     <img src="https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 20" />
   </p>
@@ -74,7 +74,20 @@ flowchart LR
 
 > **还没装 DeepSeek Harness？** 在 Node.js ≥ 20 下运行 `npx @deepseek-ai/dsh web` 即可免安装启动 Web 工作台。请务必通过 `dsh plugin add`（或 DSH 左侧栏 **插件 → 添加插件**）安装。
 
-### 方式 1：Release 安装包直装（推荐，无需本机安装 Git）
+### 方式 1：从 npm 安装（推荐，DSH 插件页支持查看版本与一键更新）
+1. 在 DSH 左侧栏点击 **插件 → 添加插件**。
+2. 搜索或输入 `@sysusicily/dsh-cloudoc` 并点击 **安装**。
+   或通过命令行安装：
+   ```bash
+   # 1. 按 npm 包名安装到 DeepSeek Harness
+   dsh plugin --profile web add @sysusicily/dsh-cloudoc
+
+   # 2. 启动 DSH Web（桌面端请重启 App）
+   dsh web
+   ```
+3. 点左侧栏「我的云文档」→「AI 引导配置」，完成后在任意对话输入 `#` 即可引用云文档！
+
+### 方式 2：Release 安装包直装（无需本机安装 Git）
 1. 在 DSH 左侧栏点击 **插件 → 添加插件**。
 2. 粘贴以下最新 Release `.tgz` 直链（未装 Git 的 Windows / macOS 均可直接安装）并点击 **安装**：
    ```text
@@ -82,23 +95,18 @@ flowchart LR
    ```
    或通过命令行安装：
    ```bash
-   # 1. 从最新 GitHub Release 安装（无需本机安装 Git）
    dsh plugin --profile web add https://github.com/sysusicily/dsh-cloudoc/releases/latest/download/dsh-cloudoc.tgz
-
-   # 2. 启动 DSH Web（桌面端请重启 App）
-   dsh web
    ```
-3. 点左侧栏「我的云文档」→「AI 引导配置」，完成后在任意对话输入 `#` 即可引用云文档！
 
 > 也可前往 [Releases](https://github.com/sysusicily/dsh-cloudoc/releases) 页面手动下载 `dsh-cloudoc-0.1.0.tgz`，在添加插件时填入本地文件路径安装。
 
-### 方式 2：GitHub 仓库直装（需本机安装 Git，仓库已含预构建 `lib/`）
+### 方式 3：GitHub 仓库直装（需本机安装 Git，仓库已含预构建 `lib/`）
 ```bash
 dsh plugin --profile web add github:sysusicily/dsh-cloudoc
 ```
 或在 DSH 左侧栏 **插件 → 添加插件** 中粘贴 `https://github.com/sysusicily/dsh-cloudoc`。
 
-### 方式 3：从源码本地安装
+### 方式 4：从源码本地安装
 ```bash
 git clone https://github.com/sysusicily/dsh-cloudoc.git
 cd dsh-cloudoc
@@ -137,7 +145,7 @@ dsh-cloudoc/
 │   ├── host/                          # Cordis 入口、RPC、多平台路由、TTL 缓存、0600 配置、MCP 客户端、钩子、工具与 4 平台适配器
 │   └── shell/                         # 原生 `#` 监听、文档选择面板、AI 引导/手动配置页与双语文案
 ├── tests/                             # Vitest 单元测试与 happy-dom UI 测试
-└── scripts/                           # build.mjs、dev-web.sh 与 publish-dsh-market.sh
+└── scripts/                           # build.mjs、dev-web.sh、publish-npm.sh 与 publish-dsh-market.sh
 ```
 
 ```bash
@@ -149,6 +157,9 @@ cp .env.example .env && pnpm run dev:web
 
 # 卸载
 dsh plugin --profile <profile> remove @sysusicily/dsh-cloudoc
+
+# 一键发布到 npm（自动递增 patch 版本、类型检查、测试、构建并推送）
+./scripts/publish-npm.sh
 
 # 发布到 dsh-market（需提前 gh auth login）
 pnpm run publish:dsh-market:dry

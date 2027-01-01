@@ -14,7 +14,7 @@
   <p>
     <a href="https://github.com/sysusicily/dsh-cloudoc/stargazers"><img src="https://img.shields.io/github/stars/sysusicily/dsh-cloudoc?style=flat-square" alt="Stars" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-11654f?style=flat-square" alt="License: Apache-2.0" /></a>
-    <a href="https://github.com/sysusicily/dsh-cloudoc/releases/latest"><img src="https://img.shields.io/github/v/release/sysusicily/dsh-cloudoc?style=flat-square&color=0f8a6c" alt="Latest Release" /></a>
+    <a href="https://www.npmjs.com/package/@sysusicily/dsh-cloudoc"><img src="https://img.shields.io/npm/v/@sysusicily/dsh-cloudoc?style=flat-square&color=0f8a6c" alt="npm version" /></a>
     <img src="https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.5-3b5bdb?style=flat-square" alt="DSH >= 0.2.2-rc.5" />
     <img src="https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 20" />
   </p>
@@ -74,7 +74,20 @@ flowchart LR
 
 > **New to DeepSeek Harness?** Launch a zero-install Web workbench first with `npx @deepseek-ai/dsh web` (Node.js ≥ 20). Always install via `dsh plugin add` (or DSH UI **Plugins → Add Plugin**).
 
-### Option 1: Direct Release Install (Recommended — no Git required!)
+### Option 1: Install from npm (Recommended — supports version list & updates in DSH UI)
+1. Open **Plugins → Add Plugin** in the DSH left sidebar.
+2. Search/enter `@sysusicily/dsh-cloudoc` and click **Install**.
+   Or install via CLI:
+   ```bash
+   # 1. Install by package name into DeepSeek Harness
+   dsh plugin --profile web add @sysusicily/dsh-cloudoc
+
+   # 2. Launch DSH Web (or restart DSH Desktop)
+   dsh web
+   ```
+3. Open **My Cloud Docs** in the sidebar → run **AI Guided Setup**, then type `#` in any chat!
+
+### Option 2: Direct Release Install (no Git required)
 1. Open **Plugins → Add Plugin** in the DSH left sidebar.
 2. Paste the latest Release `.tgz` URL (works on Windows & macOS without local Git) and click **Install**:
    ```text
@@ -82,23 +95,18 @@ flowchart LR
    ```
    Or install via CLI:
    ```bash
-   # 1. Install from latest GitHub Release (no local Git required)
    dsh plugin --profile web add https://github.com/sysusicily/dsh-cloudoc/releases/latest/download/dsh-cloudoc.tgz
-
-   # 2. Launch DSH Web (or restart DSH Desktop)
-   dsh web
    ```
-3. Open **My Cloud Docs** in the sidebar → run **AI Guided Setup**, then type `#` in any chat!
 
 > You can also download `dsh-cloudoc-0.1.0.tgz` from the [Releases](https://github.com/sysusicily/dsh-cloudoc/releases) page and install it from a local file path.
 
-### Option 2: Direct GitHub Install (requires Git, prebuilt `lib/` included)
+### Option 3: Direct GitHub Install (requires Git, prebuilt `lib/` included)
 ```bash
 dsh plugin --profile web add github:sysusicily/dsh-cloudoc
 ```
 Or paste `https://github.com/sysusicily/dsh-cloudoc` in **Plugins → Add Plugin**.
 
-### Option 3: From Source (Local Development)
+### Option 4: From Source (Local Development)
 ```bash
 git clone https://github.com/sysusicily/dsh-cloudoc.git
 cd dsh-cloudoc
@@ -137,7 +145,7 @@ dsh-cloudoc/
 │   ├── host/                          # Cordis entry, RPC, multi-provider service, TTL cache, 0600 config, HTTP MCP client, pre-step hook, tools & 4 adapters
 │   └── shell/                         # Native `#` overlay, mention picker, AI guided/manual settings page & zh/en locales
 ├── tests/                             # Vitest unit & happy-dom UI interaction tests
-└── scripts/                           # build.mjs, dev-web.sh & publish-dsh-market.sh
+└── scripts/                           # build.mjs, dev-web.sh, publish-npm.sh & publish-dsh-market.sh
 ```
 
 ```bash
@@ -149,6 +157,9 @@ cp .env.example .env && pnpm run dev:web
 
 # Uninstall
 dsh plugin --profile <profile> remove @sysusicily/dsh-cloudoc
+
+# Publish to npm (auto-bumps patch version, typechecks, tests, builds, and publishes)
+./scripts/publish-npm.sh
 
 # Publish to dsh-market (requires gh auth login)
 pnpm run publish:dsh-market:dry

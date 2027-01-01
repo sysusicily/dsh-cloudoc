@@ -5,7 +5,14 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/sysusicily/dsh-cloudoc.git"
+    "url": "git+https://github.com/sysusicily/dsh-cloudoc.git"
+  },
+  "homepage": "https://github.com/sysusicily/dsh-cloudoc#readme",
+  "bugs": {
+    "url": "https://github.com/sysusicily/dsh-cloudoc/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "type": "module",
   "icon": "./icon.svg",
